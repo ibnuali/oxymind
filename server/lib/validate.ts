@@ -32,6 +32,6 @@ export const updateMapSchema = z
       value.doc !== undefined ||
       value.starred !== undefined,
     { message: "No fields to update" },
-  );
+  ).refine(value => (value.doc === undefined && value.title === undefined) || value.baseVersion !== undefined, {message:'baseVersion is required for document changes'});
 
 export const importMapSchema = z.strictObject({ doc: z.unknown() });
