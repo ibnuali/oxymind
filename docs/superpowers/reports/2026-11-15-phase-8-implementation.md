@@ -2,7 +2,7 @@
 
 Branch: `feature/phase-8-recovery-history`. Base: `679429ab5644840f8b01a8ddfe2c7eb88727f880`.
 
-Scope: all tasks 8.1–8.3 in the assigned shared worktree. The complete approved design, phase 8 plan (including Review Focus), and phase 7 report were read. Repository/nested instruction scans found no AGENTS.md. No delegation, review agent, deployment, merge, push, predecessor-worktree edit, or implementation of another phase was performed. Parent owns the requested fresh-context Astra review; this report is implementation evidence, not that independent review.
+Scope: all tasks 8.1–8.3 in the assigned shared worktree. The complete approved design, phase 8 plan (including Review Focus), and phase 7 report were read. Repository/nested instruction scans found no AGENTS.md. No delegation, review agent, deployment, merge, push, predecessor-worktree edit, or implementation of another phase was performed. Parent supplied the completed independent Astra high review of `679429ab5644840f8b01a8ddfe2c7eb88727f880..2fe4c421c294d25c1c58ea19f5dc4382ccd5f554`: 0 Critical, 2 Important, 1 Minor. All three findings were fixed in the authorized final pass below; no further reviewer was launched.
 
 ## Task checklist
 
@@ -42,14 +42,14 @@ History preview renders snapshot content and images without a store mutation. Re
 
 ## Reproducible final verification
 
-Executed locally on 2026-11-16 (Asia/Jakarta), after the final code changes:
+Executed locally on 2026-11-16 (Asia/Jakarta), after the final review fixes and final test placement:
 
 | Command | Result |
 | --- | --- |
-| `bun run test` | 180/180 tests, 29/29 files PASS, exit 0 |
+| `bun run test` | 184/184 tests, 29/29 files PASS, exit 0 |
 | `bun run typecheck` | web, server and infrastructure PASS, exit 0 |
-| `bun run build` | PASS, exit 0; non-fatal Vite chunk-size warning, main chunk approximately 570 kB |
-| `bun run smoke:recovery` | 39/39 tests, 8/8 files PASS, exit 0 |
+| `bun run build` | PASS, exit 0; non-fatal Vite chunk-size warning, main chunk 569.54 kB |
+| `bun run smoke:recovery` | 43/43 tests, 8/8 files PASS, exit 0 |
 | `bun run smoke:import` | 6/6 scenarios, 1/1 file PASS, exit 0 |
 | `git diff --check` | PASS, exit 0 |
 
@@ -60,7 +60,7 @@ Executed locally on 2026-11-16 (Asia/Jakarta), after the final code changes:
 - No browser was driven and no `preview_*` tools were used. Browser layout, keyboard/focus interaction, real browser IndexedDB quota/reload behavior, cross-tab BroadcastChannel delivery and mobile interactions remain unexecuted browser checks. The runnable harness smoke is explicitly distinct from browser/live/production testing.
 - Local workerd uses compatibility date `2026-08-01`, supported by the installed runtime, as in phase 7. No production dataset backup, migration, audit, deployment or production compatibility-date check ran.
 - Recovery covers locally acknowledged drafts; recent edits before acknowledgement can be lost. Browser storage is not a backup. Offline cold start and offline binary image caching remain outside scope.
-- No new deferred Minor finding is claimed from an independent review. The phase 7 image-stripping/import-size Minor remains unchanged. The parent's one fresh-context Astra review is still pending.
+- All 2 Important and 1 Minor findings supplied by the independent phase 8 review are addressed; none of those findings is deferred. The phase 7 image-stripping/import-size Minor remains unchanged. Parent will independently verify this fix pass; no additional reviewer was launched.
 
 Keep this branch/worktree for parent review; no integration action is authorized or needed here.
 
@@ -70,3 +70,23 @@ Keep this branch/worktree for parent review; no integration action is authorized
 - `141d61feaf92bda05cf32f0d8be5d947d899fac1` — transactional D1 checkpoint/restore service and migration.
 - `a30f2fcdf55878f149b9aceebb7f1c8e82641cd6` — complete recovery/history/logout/rename UI integration, race regressions and runnable smoke.
 - This report and the additional IndexedDB transaction-abort regression are committed in the final verification commit.
+
+## Independent review and final fix pass
+
+Review: independent Astra high, base `679429ab5644840f8b01a8ddfe2c7eb88727f880` through reviewed HEAD `2fe4c421c294d25c1c58ea19f5dc4382ccd5f554`; **0 Critical, 2 Important, 1 Minor**. Parent inspected and agreed with both Important findings and explicitly authorized resolving the Minor in the same pass. No new design approval or delegated review was needed.
+
+1. **Important — stale keep-copy after quota failure: fixed** in `6a90f3b`. History restore now obtains the current in-memory document through a required `getDoc` adapter wired to the editor store, instead of treating a previous IndexedDB row as the latest edit. A failed copy rejects before restore, replacement, draft removal or undo reset. The regression commits an older document through the real repository backed by fake-indexeddb, then fails repository writes with `QuotaExceededError` while the store holds `LATEST UNSAVED` and changed Unicode topic content. Both successful-copy and rejected-copy cases assert exact latest document preservation; rejected copy additionally retains dirty state, undo history and the older committed draft and makes no restore call.
+2. **Important — stuck validation save flight: fixed** in `c68b255`. A promise microtask assigns `flight` before executing validation and its cleanup. Locally invalid documents now release the flight even when no server request starts. The regression sends a duplicate-topic-ID document, confirms local validation rejection and zero remote calls, corrects the document, invokes the same overwrite path as explicit Retry save, verifies exactly one successful save with the corrected document/base, then successfully pauses, settles and resets the base. Existing single-flight, newer-revision acknowledgement, permanent-error blocking and late-disposal callback regressions remain green.
+3. **Minor — absent thumbnail after throttled saves: fixed** in `3d403ce`. Ordinary autosave/rename revisions retain the previous thumbnail key. Restore still clears the key and the existing forced writer still bypasses throttling and queues behind old uploads. The combined harness regression performs two real D1 saves within the throttle interval, uses the production thumbnail writer with real local R2/D1 writes, advances the clock through inactivity without another request and verifies the previous thumbnail remains readable. It then restores a checkpoint, verifies invalidation, forces replacement and verifies its content. Ordinary thumbnails may display the previous save until the next permitted upload; this is the explicitly selected retention remedy, not a promise of trailing uploads.
+
+Exact red → green evidence:
+
+| Command / regression | RED before production fix | GREEN after fix |
+| --- | --- | --- |
+| `bun run test -- tests/web/recovery.test.ts tests/web/autosave.test.ts` | 3 failed, 20 passed: both quota/copy variants copied `older persisted` instead of the exact latest document; corrected validation retry made zero remote saves | 23/23 passed, 2/2 files, exit 0 |
+| `bun run test -- tests/server/versions.test.ts` (initial thumbnail regression placement) | 1 failed, 9 passed: after two saves/inactivity thumbnail GET returned 404 instead of 200 | `bun run test -- tests/server/versions.test.ts tests/web/thumbnail.test.ts`: 11/11 passed, 2/2 files, exit 0 |
+| Final combined regression placement in `tests/smoke/recovery-smoke.test.ts` | Same production writer/D1/R2 scenario as above | Included in final 184/184 suite and 43/43 recovery smoke, exit 0 |
+
+An intermediate typecheck failed because the initial server-test placement imported the client thumbnail module and pulled DOM APIs into the server-only TypeScript program. The combined regression was moved into the existing mixed client/Worker smoke harness, which is executed by Vitest and excluded from the separate DOM/Workers typecheck programs. No compiler settings or predecessor code were changed to hide that failure. The final standard web/server/infrastructure typechecks all pass. The initial clean baseline was 180/180 before adding these four regression cases.
+
+Final verification is the table above: full tests 184/184, recovery smoke 43/43, import smoke 6/6, typecheck/build/diff check exit 0. Build retains the non-fatal main-chunk warning. Schema 1, UTF-8 validation/limits, ownership and English UI remain intact. No browser, preview tools, live services, production migration, push, deployment, merge or predecessor-worktree edits were used. This fix pass adds no remaining or deferred phase 8 review finding; parent independent verification remains the handoff gate.
