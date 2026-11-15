@@ -1,4 +1,5 @@
 import {
+  memo,
   useLayoutEffect,
   useRef,
   type CSSProperties,
@@ -196,6 +197,7 @@ export interface TopicNodeProps {
   selected?: boolean;
   hidden?: boolean;
   dragging?: boolean;
+  tabbable?: boolean;
   imageBasePath?: string;
   onMeasure: (id: string, size: Size) => void;
   onPointerDown?: (
@@ -206,12 +208,13 @@ export interface TopicNodeProps {
   onToggleCollapse?: (node: LayoutNode) => void;
 }
 
-export function TopicNode({
+export const TopicNode = memo(function TopicNode({
   node,
   theme,
   selected = false,
   hidden = false,
   dragging = false,
+  tabbable = false,
   imageBasePath = "/api/files/",
   onMeasure,
   onPointerDown,
@@ -277,13 +280,26 @@ export function TopicNode({
     cursor: "default",
   };
 
+  const a11yProps = {
+    role: "treeitem" as const,
+    "aria-level": depth + 1,
+    "aria-selected": selected,
+    "aria-expanded":
+      topic.children.length > 0 ? !topic.collapsed : undefined,
+    tabIndex: tabbable ? 0 : -1,
+  };
+
+  const focusClass =
+    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3b82f6]";
+
   if (depth === 0) {
     return (
       <div
         ref={elementRef}
         data-topic-node
         data-topic-id={node.id}
-        className="group absolute flex items-start gap-2.5"
+        {...a11yProps}
+        className={`group absolute flex items-start gap-2.5 ${focusClass}`}
         style={{ ...outerStyle, ...interactionStyle }}
         onPointerDown={handlePointerDown}
         onDoubleClick={handleDoubleClick}
@@ -341,7 +357,9 @@ export function TopicNode({
         ref={elementRef}
         data-topic-node
         data-topic-id={node.id}
+        {...a11yProps}
         className={cn(
+          focusClass,
           "group absolute flex items-center gap-1.5 whitespace-pre-wrap",
           capsule ? "rounded-full" : "rounded-lg",
         )}
@@ -385,7 +403,9 @@ export function TopicNode({
       ref={elementRef}
       data-topic-node
       data-topic-id={node.id}
+      {...a11yProps}
       className={cn(
+        focusClass,
         "group absolute flex items-center gap-1.5 whitespace-pre-wrap",
         underline && "pb-0.5",
       )}
@@ -413,4 +433,4 @@ export function TopicNode({
       />
     </div>
   );
-}
+});

@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   LayoutGrid,
   List,
+  Menu,
   Search,
   Sparkles,
   Trash2,
@@ -10,6 +11,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ToastProvider";
 import {
   ApiError,
   type MapFilter,
@@ -150,7 +152,8 @@ export default function WorkspacePage() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<MapSort>("recent");
   const [sortOpen, setSortOpen] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [mobileNav, setMobileNav] = useState(false);
+  const { show: showToast } = useToast();
   const [renameTarget, setRenameTarget] = useState<MapSummary | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -179,14 +182,13 @@ export default function WorkspacePage() {
   useEffect(() => {
     setSearch("");
     setSort("recent");
-    setActionError(null);
   }, [pathname]);
 
   const maps = mapsQuery.data ?? [];
-  const reportError = (error: unknown) => setActionError(errorMessage(error));
+  const reportError = (error: unknown) =>
+    showToast(errorMessage(error), "error");
 
   const handleCreate = (templateId: string) => {
-    setActionError(null);
     createMap.mutate(
       { templateId },
       {
@@ -232,17 +234,43 @@ export default function WorkspacePage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-dash-bg text-dash-text">
-      <Sidebar />
+      <div className="hidden md:flex">
+        <Sidebar />
+      </div>
+
+      {mobileNav ? (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            className="absolute inset-0 bg-black/60"
+            onClick={() => setMobileNav(false)}
+          />
+          <div className="relative z-10 h-full">
+            <Sidebar onNavigate={() => setMobileNav(false)} />
+          </div>
+        </div>
+      ) : null}
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-dash-border px-8">
-          <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-semibold tracking-tight">
-              {view.title}
-            </h1>
-            <p className="truncate text-[12px] text-dash-muted">
-              {view.description}
-            </p>
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-dash-border px-4 md:px-8">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label="Open navigation"
+              onClick={() => setMobileNav(true)}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-dash-muted hover:bg-white/[0.06] hover:text-dash-text md:hidden"
+            >
+              <Menu className="size-4" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-semibold tracking-tight">
+                {view.title}
+              </h1>
+              <p className="truncate text-[12px] text-dash-muted">
+                {view.description}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -255,7 +283,7 @@ export default function WorkspacePage() {
                   placeholder="Search file"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  className="h-9 w-[240px] rounded-lg border border-dash-border bg-dash-card/70 pr-3 pl-9 text-[13px] text-dash-text placeholder:text-dash-muted/80 outline-none transition-colors focus:border-brand/60 focus:ring-2 focus:ring-brand/20"
+                  className="h-9 w-[180px] rounded-lg border border-dash-border bg-dash-card/70 pr-3 pl-9 text-[13px] text-dash-text placeholder:text-dash-muted/80 outline-none transition-colors focus:border-brand/60 focus:ring-2 focus:ring-brand/20 lg:w-[240px]"
                 />
               </label>
             ) : null}
@@ -269,7 +297,7 @@ export default function WorkspacePage() {
 
             {view.mode === "maps" ? (
               <>
-                <div className="flex items-center rounded-lg border border-dash-border bg-dash-card/50 p-0.5">
+                <div className="hidden items-center rounded-lg border border-dash-border bg-dash-card/50 p-0.5 sm:flex">
                   <button
                     type="button"
                     aria-label="Grid view"
@@ -296,7 +324,7 @@ export default function WorkspacePage() {
                   </button>
                 </div>
 
-                <div ref={sortRef} className="relative">
+                <div ref={sortRef} className="relative hidden sm:block">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -336,20 +364,7 @@ export default function WorkspacePage() {
         </header>
 
         <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1180px] px-8 py-7">
-            {actionError ? (
-              <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
-                <span>{actionError}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionError(null)}
-                  className="text-red-300/80 hover:text-red-200"
-                >
-                  Dismiss
-                </button>
-              </div>
-            ) : null}
-
+          <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8 sm:py-7">
             {view.mode === "templates" ? (
               <TemplateGallery
                 onUse={handleCreate}

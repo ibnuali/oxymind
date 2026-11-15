@@ -1,6 +1,7 @@
 import { Hono } from "hono";
-import type { AppContext } from "./env";
+import type { AppContext, AppEnv } from "./env";
 import { ApiError, apiErrorResponse } from "./lib/http";
+import { runMaintenance } from "./lib/maintenance";
 import authRoutes from "./routes/auth";
 import fileRoutes from "./routes/files";
 import mapRoutes from "./routes/maps";
@@ -66,5 +67,13 @@ app.notFound((context) =>
 );
 
 app.onError((error, context) => apiErrorResponse(context, error));
+
+export async function scheduled(
+  _controller: ScheduledController,
+  env: AppEnv,
+  context: ExecutionContext,
+): Promise<void> {
+  context.waitUntil(runMaintenance(env));
+}
 
 export default app;

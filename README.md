@@ -13,7 +13,7 @@ single URL to share.
 
 ## Status
 
-Phase 5 — structure annotations, exports, sharing, and thumbnails.
+Phase 6 complete — polish, hardening, and maintenance.
 
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
@@ -22,7 +22,8 @@ Phase 5 — structure annotations, exports, sharing, and thumbnails.
 - [x] Export to PNG, SVG, Markdown, and JSON, plus print
 - [x] Read-only share links with public images and revocation
 - [x] Client-generated thumbnails stored in R2 and shown in the workspace
-- [ ] Polish, performance, accessibility, and maintenance jobs
+- [x] Error boundary, toasts, shortcut dialog, focus-trapped modals, responsive layout
+- [x] Security headers, image signature checks, document size caps, maintenance cron
 
 Registering creates the account and a Welcome map in one step. Open any map from
 the workspace to edit it; changes autosave after 800 ms and survive reloads.
@@ -53,6 +54,33 @@ the workspace to edit it; changes autosave after 800 ms and survive reloads.
 - Revoking a share link makes the old URL return “link no longer available”.
 - Thumbnails are generated in the browser after autosave, uploaded to R2, and
   shown on workspace cards (throttled to at most once every 30 seconds).
+
+## Polish, accessibility, and performance
+
+- Error boundary around the app, global toast notifications, loading and empty
+  states, and a `?` shortcut dialog.
+- Modals trap focus, restore the previous focus on close, and support Escape.
+  Canvas topics use a roving tab index with tree semantics and aria labels.
+- The workspace sidebar becomes a drawer on small screens; the editor right
+  panel overlays the canvas and a Tools menu exposes all actions on mobile.
+- Canvas nodes and edge layers are memoized; above 800 nodes, off-screen nodes
+  are culled from rendering. History is capped at 100 snapshots.
+- Documents are capped at 900 KB on both the client and server.
+
+## Security and maintenance
+
+- Passwords: PBKDF2-SHA256, per-user salt, rate-limited sign-in attempts.
+- Sessions: HttpOnly/SameSite=Lax cookies, SHA-256 token hashes in D1.
+- Uploads: PNG/JPEG/WebP/GIF only, 5 MB limit, and magic-byte validation so a
+  renamed file cannot masquerade as an image.
+- Static assets ship `public/_headers` with CSP, nosniff, frame-deny, and
+  permissions policy.
+- API enforces same-origin writes, secure headers, 1 MB request bodies, and
+  900 KB map documents.
+- A daily cron (`0 3 * * *`, configured in `alchemy.run.ts`) deletes expired
+  sessions and login attempts, purges trash older than 30 days, and removes
+  orphaned R2 images/thumbnails.
+- Deleting a map permanently also removes its R2 images and thumbnail.
 
 ## Accounts and persistence
 
@@ -146,8 +174,22 @@ Alchemy creates the D1 database and R2 bucket, applies pending migrations from
 deployment URL:
 
 ```
-{ url: "https://oxymind-oxymind-<stage>-<account>.workers.dev" }
+{ url: "https://oxy.ibnua.li" }
 ```
+
+`alchemy.run.ts` includes a `domain` block for `oxy.ibnua.li`; remove or change
+it if you deploy without that zone. Without a custom domain, the output is the
+`workers.dev` URL.
+
+### Deploy checklist
+
+1. `bun install`
+2. `bun run typecheck && bun run test`
+3. `bunx alchemy profile edit --add Cloudflare`
+4. `bun run deploy`
+5. Open the printed URL, register, and create/edit a map.
+6. Verify `/api/health`, the CSP header on `/`, sharing, and the thumbnail card.
+7. Confirm the Worker has the daily cron trigger (`0 3 * * *`).
 
 Useful commands:
 
@@ -169,6 +211,15 @@ tests/                   Vitest unit tests
 dist/client              Vite build output, uploaded as Worker assets
 ```
 
+## Known limitations
+
+- There is no realtime collaboration yet; sharing is read-only and versioned
+  autosave coordinates edits across tabs/devices.
+- SVG/PNG exports use estimated node sizes rather than a live DOM measurement,
+  so spacing can differ slightly from the editor.
+- Thumbnails refresh at most once every 30 seconds.
+- The password KDF is CPU-bound; see the Workers CPU note below.
+
 ## Notes
 
 - `alchemy`, `@alchemy.run/cloudflare`, and `effect` are pinned to exact
@@ -184,5 +235,5 @@ dist/client              Vite build output, uploaded as Worker assets
 - Local dev data lives under `.alchemy/local` and `.alchemy/state`. Delete those
   directories to start with a fresh database and state.
 - Image objects are keyed `maps/{mapId}/{id}.{ext}` and recorded in the
-  `attachments` table. Deleting a map cascades the rows; orphaned R2 objects are
-  cleaned up by the maintenance job in a later phase.
+  `attachments` table. Purging a map removes its objects immediately; the daily
+  maintenance job removes orphaned ones.

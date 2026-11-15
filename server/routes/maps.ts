@@ -4,6 +4,8 @@ import { createDocFromTemplate, type TemplateId } from "../../shared/templates";
 import type { AppContext } from "../env";
 import { all, first } from "../lib/db";
 import { randomToken } from "../lib/crypto";
+import { IMAGE_EXTENSIONS, matchesImageSignature } from "../lib/images";
+import { deleteMapObjects } from "../lib/storage";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
 import {
@@ -44,12 +46,6 @@ function orderClause(filter: Filter, sort: Sort): string {
 
 const maps = new Hono<AppContext>();
 
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-};
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
@@ -286,6 +282,14 @@ maps.patch("/:id", async (context) => {
     );
   }
 
+  if (data.doc && JSON.stringify(data.doc).length > 900_000) {
+    throw new ApiError(
+      413,
+      "DOCUMENT_TOO_LARGE",
+      "Map documents must be under 900 KB",
+    );
+  }
+
   const row = await first<MapRow>(
     context.env.DB,
     "SELECT * FROM maps WHERE id = ? AND owner_id = ?",
@@ -485,8 +489,8 @@ maps.post("/:id/images", async (context) => {
     );
   }
 
-  const extension = IMAGE_EXTENSIONS[candidate.type];
-  if (!extension) {
+  const metadata = IMAGE_EXTENSIONS[candidate.type];
+  if (!metadata) {
     throw new ApiError(
       400,
       "UNSUPPORTED_IMAGE",
@@ -494,8 +498,17 @@ maps.post("/:id/images", async (context) => {
     );
   }
 
-  const key = `maps/${id}/${newId("image")}.${extension}`;
-  await context.env.BUCKET.put(key, candidate.stream(), {
+  const buffer = await candidate.arrayBuffer();
+  if (!matchesImageSignature(buffer, candidate.type)) {
+    throw new ApiError(
+      400,
+      "INVALID_IMAGE",
+      "The file contents do not match the image type",
+    );
+  }
+
+  const key = `maps/${id}/${newId("image")}.${metadata}`;
+  await context.env.BUCKET.put(key, buffer, {
     httpMetadata: { contentType: candidate.type },
     customMetadata: { mapId: id },
   });
@@ -586,6 +599,25 @@ maps.delete("/:id", async (context) => {
   const id = context.req.param("id");
   const purge = context.req.query("purge") === "1";
   const now = Date.now();
+
+  if (purge) {
+    const existing = await first<{ id: string }>(
+      context.env.DB,
+      "SELECT id FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL",
+      id,
+      user.id,
+    );
+
+    if (!existing) {
+      throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+    }
+
+    try {
+      await deleteMapObjects(context.env.BUCKET, id);
+    } catch (error) {
+      console.error("Could not delete map objects", id, error);
+    }
+  }
 
   const result = purge
     ? await context.env.DB.prepare(

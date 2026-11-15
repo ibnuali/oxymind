@@ -121,9 +121,47 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       y: 0,
       zoom: 0.75,
     });
+    const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
     const [isPanning, setIsPanning] = useState(false);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+
+    const layoutRef = useRef(layout);
+    layoutRef.current = layout;
+    const viewportRef = useRef(viewport);
+    viewportRef.current = viewport;
+    const editingIdRef = useRef(editingId);
+    editingIdRef.current = editingId;
+    const relationshipModeRef = useRef(relationshipMode);
+    relationshipModeRef.current = relationshipMode;
+    const relationshipSourceRef = useRef<string | null>(null);
+    const relationshipPickRef = useRef(onRelationshipPick);
+    relationshipPickRef.current = onRelationshipPick;
+    const readOnlyRef = useRef(readOnly);
+    readOnlyRef.current = readOnly;
+
+    useEffect(() => {
+      const element = containerRef.current;
+      if (!element) return;
+
+      const update = () =>
+        setViewportSize({
+          w: element.clientWidth,
+          h: element.clientHeight,
+        });
+
+      update();
+      const observer = new ResizeObserver(update);
+      observer.observe(element);
+      return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+      if (!relationshipMode) {
+        relationshipSourceRef.current = null;
+        setRelationshipSourceId(null);
+      }
+    }, [relationshipMode]);
 
     const hasFitted = useRef(false);
     const panRef = useRef<{
@@ -329,137 +367,193 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       }
     };
 
-    const handleNodePointerDown = (
-      event: ReactPointerEvent<HTMLDivElement>,
-      node: LayoutNode,
-    ) => {
-      if (event.button !== 0) return;
-      if (readOnly) return;
-      event.stopPropagation();
+    const handleNodePointerDown = useCallback(
+      (event: ReactPointerEvent<HTMLDivElement>, node: LayoutNode) => {
+        if (event.button !== 0) return;
+        if (readOnlyRef.current) return;
+        event.stopPropagation();
 
-      if (relationshipMode) {
+        if (relationshipModeRef.current) {
+          event.preventDefault();
+
+          if (!relationshipSourceRef.current) {
+            relationshipSourceRef.current = node.id;
+            setRelationshipSourceId(node.id);
+            store.getState().selectOnly(node.id);
+          } else if (relationshipSourceRef.current !== node.id) {
+            relationshipPickRef.current?.(
+              relationshipSourceRef.current,
+              node.id,
+            );
+            relationshipSourceRef.current = null;
+            setRelationshipSourceId(null);
+          } else {
+            relationshipSourceRef.current = null;
+            setRelationshipSourceId(null);
+            store.getState().select([]);
+          }
+          return;
+        }
+
+        if (
+          editingIdRef.current === node.id ||
+          dragCleanupRef.current
+        ) {
+          return;
+        }
+
+        const state = store.getState();
+
+        if (event.shiftKey) {
+          state.toggleSelected(node.id);
+          return;
+        }
+
+        if (!state.selectedIds.includes(node.id)) {
+          state.selectOnly(node.id);
+        }
+
+        event.currentTarget.focus();
+
+        if (node.depth === 0) return;
+
         event.preventDefault();
 
-        if (!relationshipSourceId) {
-          setRelationshipSourceId(node.id);
-          store.getState().selectOnly(node.id);
-        } else if (relationshipSourceId !== node.id) {
-          onRelationshipPick?.(relationshipSourceId, node.id);
-          setRelationshipSourceId(null);
-        } else {
-          setRelationshipSourceId(null);
-          store.getState().select([]);
-        }
-        return;
-      }
+        const pointerId = event.pointerId;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let moved = false;
+        let latestTarget: DropTarget | null = null;
+        let latestPoint = { x: startX, y: startY };
+        let frame = 0;
 
-      if (editingId === node.id || dragCleanupRef.current) return;
+        const updateTarget = () => {
+          const element = containerRef.current;
+          if (!element) return;
 
-      const state = store.getState();
-
-      if (event.shiftKey) {
-        state.toggleSelected(node.id);
-        return;
-      }
-
-      if (!state.selectedIds.includes(node.id)) {
-        state.selectOnly(node.id);
-      }
-
-      if (node.depth === 0) return;
-
-      event.preventDefault();
-
-      const pointerId = event.pointerId;
-      const startX = event.clientX;
-      const startY = event.clientY;
-      let moved = false;
-      let latestTarget: DropTarget | null = null;
-      let latestPoint = { x: startX, y: startY };
-      let frame = 0;
-
-      const updateTarget = () => {
-        const element = containerRef.current;
-        if (!element) return;
-
-        const rect = element.getBoundingClientRect();
-        const point = {
-          x: (latestPoint.x - rect.left - viewport.x) / viewport.zoom,
-          y: (latestPoint.y - rect.top - viewport.y) / viewport.zoom,
+          const currentViewport = viewportRef.current;
+          const currentLayout = layoutRef.current;
+          const rect = element.getBoundingClientRect();
+          const point = {
+            x:
+              (latestPoint.x - rect.left - currentViewport.x) /
+              currentViewport.zoom,
+            y:
+              (latestPoint.y - rect.top - currentViewport.y) /
+              currentViewport.zoom,
+          };
+          const target = findDropTarget(
+            currentLayout.order,
+            point,
+            node.id,
+            node.topic,
+          );
+          latestTarget = target;
+          setDropTarget((current) =>
+            current?.targetId === target?.targetId &&
+            current?.zone === target?.zone
+              ? current
+              : target,
+          );
         };
-        const target = findDropTarget(
-          layout.order,
-          point,
-          node.id,
-          node.topic,
-        );
-        latestTarget = target;
-        setDropTarget((current) =>
-          current?.targetId === target?.targetId &&
-          current?.zone === target?.zone
-            ? current
-            : target,
-        );
-      };
 
-      const handleMove = (moveEvent: PointerEvent) => {
-        if (moveEvent.pointerId !== pointerId) return;
+        const handleMove = (moveEvent: PointerEvent) => {
+          if (moveEvent.pointerId !== pointerId) return;
 
-        latestPoint = { x: moveEvent.clientX, y: moveEvent.clientY };
+          latestPoint = { x: moveEvent.clientX, y: moveEvent.clientY };
 
-        if (!moved) {
-          if (
-            Math.hypot(
-              moveEvent.clientX - startX,
-              moveEvent.clientY - startY,
-            ) < 4
-          ) {
-            return;
+          if (!moved) {
+            if (
+              Math.hypot(
+                moveEvent.clientX - startX,
+                moveEvent.clientY - startY,
+              ) < 4
+            ) {
+              return;
+            }
+            moved = true;
+            setDraggingId(node.id);
           }
-          moved = true;
-          setDraggingId(node.id);
+
+          if (frame !== 0) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            updateTarget();
+          });
+        };
+
+        const cleanup = () => {
+          window.removeEventListener("pointermove", handleMove);
+          window.removeEventListener("pointerup", handleFinish);
+          window.removeEventListener("pointercancel", handleFinish);
+          if (frame !== 0) cancelAnimationFrame(frame);
+          if (dragCleanupRef.current === cleanup) {
+            dragCleanupRef.current = null;
+          }
+        };
+
+        const handleFinish = (finishEvent: PointerEvent) => {
+          if (finishEvent.pointerId !== pointerId) return;
+
+          cleanup();
+
+          if (moved && latestTarget) {
+            dropTopic(store, node.id, latestTarget.targetId, latestTarget.zone);
+          }
+
+          setDraggingId(null);
+          setDropTarget(null);
+        };
+
+        dragCleanupRef.current = cleanup;
+        window.addEventListener("pointermove", handleMove);
+        window.addEventListener("pointerup", handleFinish);
+        window.addEventListener("pointercancel", handleFinish);
+      },
+      [store],
+    );
+
+    const handleNodeDoubleClick = useCallback(
+      (node: LayoutNode) => {
+        if (readOnlyRef.current) return;
+        store.getState().beginEdit(node.id);
+      },
+      [store],
+    );
+
+    const handleToggleCollapse = useCallback(
+      (node: LayoutNode) => {
+        toggleCollapsed(store, node.id);
+      },
+      [store],
+    );
+
+    const visibleIds = useMemo(() => {
+      if (layout.order.length <= 800 || viewportSize.w === 0) {
+        return null;
+      }
+
+      const margin = 400;
+      const left = -viewport.x / viewport.zoom - margin;
+      const top = -viewport.y / viewport.zoom - margin;
+      const right =
+        left + viewportSize.w / viewport.zoom + margin * 2;
+      const bottom =
+        top + viewportSize.h / viewport.zoom + margin * 2;
+
+      const ids = new Set<string>();
+      for (const node of layout.order) {
+        if (
+          node.x + node.w >= left &&
+          node.x <= right &&
+          node.y + node.h >= top &&
+          node.y <= bottom
+        ) {
+          ids.add(node.id);
         }
-
-        if (frame !== 0) return;
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          updateTarget();
-        });
-      };
-
-      const cleanup = () => {
-        window.removeEventListener("pointermove", handleMove);
-        window.removeEventListener("pointerup", handleFinish);
-        window.removeEventListener("pointercancel", handleFinish);
-        if (frame !== 0) cancelAnimationFrame(frame);
-        if (dragCleanupRef.current === cleanup) {
-          dragCleanupRef.current = null;
-        }
-      };
-
-      const handleFinish = (finishEvent: PointerEvent) => {
-        if (finishEvent.pointerId !== pointerId) return;
-
-        cleanup();
-
-        if (moved && latestTarget) {
-          dropTopic(store, node.id, latestTarget.targetId, latestTarget.zone);
-        }
-
-        setDraggingId(null);
-        setDropTarget(null);
-      };
-
-      dragCleanupRef.current = cleanup;
-      window.addEventListener("pointermove", handleMove);
-      window.addEventListener("pointerup", handleFinish);
-      window.addEventListener("pointercancel", handleFinish);
-    };
-
-    const handleNodeDoubleClick = (node: LayoutNode) => {
-      if (readOnly) return;
-      store.getState().beginEdit(node.id);
-    };
+      }
+      return ids;
+    }, [layout, viewport, viewportSize]);
 
     const selectedId =
       selectedIds.length === 1 ? selectedIds[0] : undefined;
@@ -519,6 +613,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             editingId={readOnly ? null : editingId}
             draggingId={draggingId}
             imageBasePath={imageBasePath}
+            visibleIds={visibleIds}
             onMeasure={registerSize}
             onNodePointerDown={
               readOnly ? undefined : handleNodePointerDown
@@ -527,9 +622,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
               readOnly ? undefined : handleNodeDoubleClick
             }
             onToggleCollapse={
-              readOnly
-                ? undefined
-                : (node) => toggleCollapsed(store, node.id)
+              readOnly ? undefined : handleToggleCollapse
             }
           />
           <DropIndicator

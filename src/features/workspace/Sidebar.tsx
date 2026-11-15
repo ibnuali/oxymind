@@ -37,13 +37,20 @@ const LIBRARY_NAV: NavItem[] = [
   { to: "/trash", label: "Trash", icon: Trash2 },
 ];
 
-function SidebarLink({ item }: { item: NavItem }) {
+function SidebarLink({
+  item,
+  onNavigate,
+}: {
+  item: NavItem;
+  onNavigate?: () => void;
+}) {
   const Icon = item.icon;
 
   return (
     <NavLink
       to={item.to}
       end={item.end}
+      onClick={onNavigate}
       className={({ isActive }) =>
         cn(
           "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-dash-muted transition-colors outline-none",
@@ -58,7 +65,7 @@ function SidebarLink({ item }: { item: NavItem }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: user } = useMe();
   const logout = useLogout();
   const navigate = useNavigate();
@@ -72,7 +79,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-r border-dash-border bg-dash-panel">
+    <aside className="flex h-full w-[260px] shrink-0 flex-col border-r border-dash-border bg-dash-panel">
       <div className="px-4 pt-4 pb-3">
         <button
           type="button"
@@ -95,7 +102,7 @@ export function Sidebar() {
 
       <nav className="flex flex-col gap-1 px-2">
         {WORKSPACE_NAV.map((item) => (
-          <SidebarLink key={item.to} item={item} />
+          <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}
       </nav>
 
@@ -103,7 +110,7 @@ export function Sidebar() {
 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2">
         {LIBRARY_NAV.map((item) => (
-          <SidebarLink key={item.to} item={item} />
+          <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
         ))}
       </nav>
 

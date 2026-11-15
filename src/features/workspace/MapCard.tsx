@@ -175,6 +175,9 @@ export function MapCard({
       <div
         role="button"
         tabIndex={0}
+        aria-label={
+          mode === "trash" ? `${map.title}, deleted` : `Open ${map.title}`
+        }
         onClick={mode === "active" ? onOpen : undefined}
         onKeyDown={handleKeyDown}
         className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dash-border bg-dash-card/50 px-3 py-2 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"
@@ -206,6 +209,9 @@ export function MapCard({
     <div
       role="button"
       tabIndex={0}
+      aria-label={
+        mode === "trash" ? `${map.title}, deleted` : `Open ${map.title}`
+      }
       onClick={mode === "active" ? onOpen : undefined}
       onKeyDown={handleKeyDown}
       className="group cursor-pointer rounded-xl border border-dash-border bg-dash-card/50 p-2.5 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"

@@ -3,6 +3,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "@/App";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
+import { ToastProvider } from "@/components/ToastProvider";
 import { queryClient } from "@/lib/queryClient";
 import "@/styles/index.css";
 
@@ -15,7 +17,11 @@ if (!root) {
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <ToastProvider>
+        <AppErrorBoundary>
+          <App />
+        </AppErrorBoundary>
+      </ToastProvider>
     </QueryClientProvider>
   </React.StrictMode>,
 );

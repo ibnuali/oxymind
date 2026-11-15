@@ -10,6 +10,7 @@ export interface NodeLayerProps {
   editingId: string | null;
   draggingId: string | null;
   imageBasePath?: string;
+  visibleIds?: Set<string> | null;
   onMeasure: (id: string, size: Size) => void;
   onNodePointerDown?: (
     event: ReactPointerEvent<HTMLDivElement>,
@@ -26,14 +27,25 @@ export const NodeLayer = memo(function NodeLayer({
   editingId,
   draggingId,
   imageBasePath,
+  visibleIds,
   onMeasure,
   onNodePointerDown,
   onNodeDoubleClick,
   onToggleCollapse,
 }: NodeLayerProps) {
+  const interactive = Boolean(onNodePointerDown);
+  const focusId = selectedIds[0] ?? layout.rootId;
+  const nodes = visibleIds
+    ? layout.order.filter((node) => visibleIds.has(node.id))
+    : layout.order;
+
   return (
-    <div className="absolute inset-0">
-      {layout.order.map((node) => (
+    <div
+      role="tree"
+      aria-label="Mind map topics"
+      className="absolute inset-0"
+    >
+      {nodes.map((node) => (
         <TopicNode
           key={node.id}
           node={node}
@@ -41,6 +53,7 @@ export const NodeLayer = memo(function NodeLayer({
           selected={selectedIds.includes(node.id)}
           hidden={editingId === node.id}
           dragging={draggingId === node.id}
+          tabbable={interactive && node.id === focusId}
           imageBasePath={imageBasePath}
           onMeasure={onMeasure}
           onPointerDown={onNodePointerDown}

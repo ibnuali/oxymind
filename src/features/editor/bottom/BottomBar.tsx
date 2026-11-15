@@ -154,7 +154,7 @@ export function BottomBar({
           Outliner
         </button>
 
-        <span className="ml-1 flex h-7 items-center gap-1.5 rounded-md border border-chrome-border bg-white px-2 text-[11px] text-chrome-muted">
+        <span className="ml-1 hidden h-7 items-center gap-1.5 rounded-md border border-chrome-border bg-white px-2 text-[11px] text-chrome-muted sm:flex">
           <Gem className="size-3.5 text-[#8b5cf6]" />
           10 Credits
         </span>

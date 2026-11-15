@@ -7,6 +7,7 @@ import {
   Frame,
   Highlighter,
   Image,
+  Keyboard,
   ListChecks,
   Menu,
   MessageSquare,
@@ -20,6 +21,7 @@ import {
   StickyNote,
   Star,
   Workflow,
+  Wrench,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -90,6 +92,7 @@ export function EditorHeader({
   onBoundary,
   onShare,
   onExport,
+  onShortcuts,
 }: {
   title: string;
   starred?: boolean;
@@ -105,12 +108,18 @@ export function EditorHeader({
   onBoundary?: () => void;
   onShare?: () => void;
   onExport?: (format: ExportFormat) => void;
+  onShortcuts?: () => void;
 }) {
   const [localStarred, setLocalStarred] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const exportRef = useClickOutside<HTMLDivElement>(
     () => setExportOpen(false),
     exportOpen,
+  );
+  const toolsRef = useClickOutside<HTMLDivElement>(
+    () => setToolsOpen(false),
+    toolsOpen,
   );
   const isStarred = starred ?? localStarred;
 
@@ -118,6 +127,45 @@ export function EditorHeader({
     if (onToggleStar) onToggleStar();
     else setLocalStarred((value) => !value);
   };
+
+  const mobileTools: {
+    label: string;
+    run: () => void;
+    disabled?: boolean;
+    dividerBefore?: boolean;
+  }[] = [
+    { label: "Marker", run: () => onOpenPanel?.("markers") },
+    { label: "Style", run: () => onOpenPanel?.("style") },
+    { label: "Note", run: () => onOpenPanel?.("note") },
+    { label: "Outliner", run: () => onOpenPanel?.("outliner") },
+    {
+      label: "Relationship",
+      run: () => onRelationship?.(),
+      disabled: !onRelationship,
+    },
+    {
+      label: "Boundary",
+      run: () => onBoundary?.(),
+      disabled: !onBoundary,
+    },
+    { label: "Summary", run: () => onSummary?.(), disabled: !onSummary },
+    {
+      label: imageUploading ? "Uploading image…" : "Image",
+      run: () => onInsertImage?.(),
+      disabled: !onInsertImage || imageUploading,
+      dividerBefore: true,
+    },
+    {
+      label: "Export PNG",
+      run: () => onExport?.("png"),
+      disabled: !onExport,
+    },
+    {
+      label: "Shortcuts",
+      run: () => onShortcuts?.(),
+      dividerBefore: true,
+    },
+  ];
 
   return (
     <header className="grid h-[52px] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-chrome-border bg-chrome-bg px-2.5">
@@ -148,21 +196,26 @@ export function EditorHeader({
           >
             <Star className={cn("size-4", isStarred && "fill-current")} />
           </IconButton>
-          {saveState === "saving" ? (
-            <span className="ml-1 shrink-0 text-[11px] text-chrome-muted">
-              Saving…
-            </span>
-          ) : saveState === "saved" ? (
-            <span className="ml-1 shrink-0 text-[11px] text-chrome-muted">
-              Saved
-            </span>
-          ) : saveState === "error" ? (
-            <span className="ml-1 shrink-0 text-[11px] text-red-500">
-              Save failed
-            </span>
-          ) : saveState === "conflict" ? (
-            <span className="ml-1 shrink-0 text-[11px] text-amber-600">
-              Conflict
+          {saveState !== "idle" ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className={cn(
+                "ml-1 shrink-0 text-[11px]",
+                saveState === "error"
+                  ? "text-red-500"
+                  : saveState === "conflict"
+                    ? "text-amber-600"
+                    : "text-chrome-muted",
+              )}
+            >
+              {saveState === "saving"
+                ? "Saving…"
+                : saveState === "saved"
+                  ? "Saved"
+                  : saveState === "error"
+                    ? "Save failed"
+                    : "Conflict"}
             </span>
           ) : null}
         </div>
@@ -226,6 +279,38 @@ export function EditorHeader({
       </div>
 
       <div className="flex items-center justify-end gap-0.5">
+        <div ref={toolsRef} className="relative xl:hidden">
+          <IconButton
+            label="Tools"
+            aria-expanded={toolsOpen}
+            onClick={() => setToolsOpen((value) => !value)}
+          >
+            <Wrench className="size-4" />
+          </IconButton>
+          {toolsOpen ? (
+            <div className="absolute right-0 top-full z-40 mt-1 max-h-[70vh] w-48 overflow-y-auto rounded-xl border border-chrome-border bg-white p-1.5 shadow-[0_18px_45px_rgba(16,16,20,0.18)]">
+              {mobileTools.map((tool) => (
+                <div key={tool.label}>
+                  {tool.dividerBefore ? (
+                    <div className="my-1 h-px bg-chrome-border" />
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={tool.disabled}
+                    onClick={() => {
+                      setToolsOpen(false);
+                      tool.run();
+                    }}
+                    className="flex h-8 w-full items-center rounded-md px-2 text-left text-[12px] text-chrome-text hover:bg-chrome-hover disabled:opacity-40"
+                  >
+                    {tool.label}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
         <span className="mr-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand-strong text-[10px] font-semibold text-white">
           OX
         </span>
@@ -244,6 +329,13 @@ export function EditorHeader({
         <div className="hidden items-center md:flex">
           <IconButton label="Present" disabled>
             <Play className="size-4" />
+          </IconButton>
+          <IconButton
+            label="Keyboard shortcuts"
+            onClick={onShortcuts}
+            disabled={!onShortcuts}
+          >
+            <Keyboard className="size-4" />
           </IconButton>
           <div ref={exportRef} className="relative">
             <IconButton

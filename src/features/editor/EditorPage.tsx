@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { findParent } from "@shared/tree";
 import { getTheme } from "@shared/themes";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { ShortcutsDialog } from "@/components/ShortcutsDialog";
+import { useToast } from "@/components/ToastProvider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { ApiError, api, type MapDetail } from "@/lib/api";
@@ -68,12 +70,13 @@ function EditorSession({ map }: { map: MapDetail }) {
   const [resolveError, setResolveError] = useState<string | null>(null);
   const [panel, setPanel] = useState<EditorPanel | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [relationshipMode, setRelationshipMode] = useState(false);
   const [annotationTarget, setAnnotationTarget] =
     useState<AnnotationTarget | null>(null);
   const [annotationValue, setAnnotationValue] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const { show: showToast } = useToast();
   const didMountRef = useRef(false);
 
   useEffect(() => {
@@ -90,15 +93,31 @@ function EditorSession({ map }: { map: MapDetail }) {
     store,
     mapId: map.id,
     initialVersion: map.version,
+    onError: (message) => showToast(message, "error"),
   });
   useThumbnailSync(store, map.id, autosave.state);
   const updateMap = useUpdateMap();
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "?") return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true']",
+        )
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      setShortcutsOpen(true);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const togglePanel = (next: EditorPanel) => {
     setPanel((current) => (current === next ? null : next));
@@ -112,7 +131,7 @@ function EditorSession({ map }: { map: MapDetail }) {
     const targetId = selectedIds[0];
 
     if (!file || !targetId) {
-      if (!targetId) setToast("Select a topic before adding an image");
+      if (!targetId) showToast("Select a topic before adding an image");
       return;
     }
 
@@ -139,8 +158,9 @@ function EditorSession({ map }: { map: MapDetail }) {
         displayWidth: Math.min(220, Math.max(120, width)),
       });
     } catch (error) {
-      setToast(
+      showToast(
         error instanceof ApiError ? error.message : "Image upload failed",
+        "error",
       );
     } finally {
       setImageUploading(false);
@@ -223,19 +243,19 @@ function EditorSession({ map }: { map: MapDetail }) {
     if (id) {
       setAnnotationTarget({ kind: "relationship", id });
     } else {
-      setToast("Could not create that relationship");
+      showToast("Could not create that relationship", "error");
     }
   };
 
   const createSummary = () => {
     if (selectedIds.length === 0) {
-      setToast("Select sibling topics to summarize");
+      showToast("Select sibling topics to summarize");
       return;
     }
 
     const parent = findParent(sheet.root, selectedIds[0]!);
     if (!parent) {
-      setToast("Select subtopics, not the central topic");
+      showToast("Select subtopics, not the central topic");
       return;
     }
 
@@ -248,14 +268,14 @@ function EditorSession({ map }: { map: MapDetail }) {
       setAnnotationTarget({ kind: "summary", id });
       setPanel(null);
     } else {
-      setToast("Select at least one subtopic to summarize");
+      showToast("Select at least one subtopic to summarize");
     }
   };
 
   const createBoundary = () => {
     const topicId = selectedIds[0];
     if (!topicId) {
-      setToast("Select a topic to add a boundary");
+      showToast("Select a topic to add a boundary");
       return;
     }
 
@@ -316,8 +336,9 @@ function EditorSession({ map }: { map: MapDetail }) {
           break;
       }
     } catch (error) {
-      setToast(
+      showToast(
         error instanceof Error ? error.message : "Export failed",
+        "error",
       );
     }
   };
@@ -335,7 +356,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         activePanel={panel}
         onInsertImage={() => {
           if (selectedIds.length === 0) {
-            setToast("Select a topic before adding an image");
+            showToast("Select a topic before adding an image");
             return;
           }
           fileInputRef.current?.click();
@@ -350,6 +371,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         onBoundary={createBoundary}
         onShare={() => setShareOpen(true)}
         onExport={(format) => void handleExport(format)}
+        onShortcuts={() => setShortcutsOpen(true)}
       />
 
       <input
@@ -366,7 +388,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         </div>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <MindMapCanvas
             ref={canvasRef}
@@ -387,36 +409,40 @@ function EditorSession({ map }: { map: MapDetail }) {
           />
         </div>
 
-        {panel === "markers" ? (
-          <MarkerPanel
-            sheet={sheet}
-            selectedIds={selectedIds}
-            onClose={() => setPanel(null)}
-          />
-        ) : panel === "style" ? (
-          <StylePanel
-            sheet={sheet}
-            themeId={doc.themeId}
-            selectedIds={selectedIds}
-            onClose={() => setPanel(null)}
-          />
-        ) : panel === "note" ? (
-          <NotePanel
-            sheet={sheet}
-            selectedIds={selectedIds}
-            onClose={() => setPanel(null)}
-          />
-        ) : panel === "outliner" ? (
-          <OutlinerPanel
-            sheet={sheet}
-            selectedIds={selectedIds}
-            onFocus={(id) => {
-              store.getState().selectOnly(id);
-              canvasRef.current?.centerOn(id);
-            }}
-            onToggle={(id) => toggleCollapsed(store, id)}
-            onClose={() => setPanel(null)}
-          />
+        {panel ? (
+          <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl md:static md:z-auto md:shadow-none">
+            {panel === "markers" ? (
+              <MarkerPanel
+                sheet={sheet}
+                selectedIds={selectedIds}
+                onClose={() => setPanel(null)}
+              />
+            ) : panel === "style" ? (
+              <StylePanel
+                sheet={sheet}
+                themeId={doc.themeId}
+                selectedIds={selectedIds}
+                onClose={() => setPanel(null)}
+              />
+            ) : panel === "note" ? (
+              <NotePanel
+                sheet={sheet}
+                selectedIds={selectedIds}
+                onClose={() => setPanel(null)}
+              />
+            ) : (
+              <OutlinerPanel
+                sheet={sheet}
+                selectedIds={selectedIds}
+                onFocus={(id) => {
+                  store.getState().selectOnly(id);
+                  canvasRef.current?.centerOn(id);
+                }}
+                onToggle={(id) => toggleCollapsed(store, id)}
+                onClose={() => setPanel(null)}
+              />
+            )}
+          </div>
         ) : null}
       </div>
 
@@ -438,21 +464,17 @@ function EditorSession({ map }: { map: MapDetail }) {
         onFit={() => canvasRef.current?.fit()}
       />
 
-      {toast ? (
-        <div
-          role="status"
-          className="absolute right-4 bottom-12 z-40 rounded-lg border border-dash-border bg-dash-card px-3 py-2 text-[12px] text-dash-text shadow-[0_12px_30px_rgba(0,0,0,0.45)]"
-        >
-          {toast}
-        </div>
-      ) : null}
-
       <ShareDialog
         open={shareOpen}
         mapId={map.id}
         title={doc.title}
         initialToken={map.shareToken}
         onClose={() => setShareOpen(false)}
+      />
+
+      <ShortcutsDialog
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
 
       <Modal

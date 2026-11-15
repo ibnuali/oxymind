@@ -26,6 +26,10 @@ export default Alchemy.Stack(
 
     const app = yield* Cloudflare.Worker("Oxymind", {
       main: "./server/index.ts",
+      domain: {
+        name: "oxy.ibnua.li",
+        zoneName: "ibnua.li",
+      },
       assets: {
         directory: "./dist/client",
         runWorkerFirst: ["/api/*"],
@@ -38,6 +42,7 @@ export default Alchemy.Stack(
       },
       compatibility: { date: "2026-11-01" },
       dev: { port: 1337, strictPort: true },
+      crons: ["0 3 * * *"],
     });
 
     return { url: app.url };

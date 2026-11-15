@@ -11,13 +11,17 @@ export function useAutosave({
   store,
   mapId,
   initialVersion,
+  onError,
 }: {
   store: EditorStoreApi;
   mapId: string;
   initialVersion: number;
+  onError?: (message: string) => void;
 }) {
   const [state, setState] = useState<SaveState>("idle");
   const [conflictVersion, setConflictVersion] = useState<number | null>(null);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   const versionRef = useRef(initialVersion);
   const dirtyRef = useRef(false);
@@ -57,6 +61,17 @@ export function useAutosave({
       setSaveState("saving");
 
       const doc = store.getState().doc;
+      const serialized = JSON.stringify(doc);
+
+      if (serialized.length > 900_000) {
+        savingRef.current = false;
+        dirtyRef.current = true;
+        setSaveState("error");
+        onErrorRef.current?.(
+          "This map is too large to save (over 900 KB). Remove an image or split the map.",
+        );
+        return;
+      }
 
       try {
         const result = await api.maps.update(
@@ -86,6 +101,11 @@ export function useAutosave({
           }
         } else {
           setSaveState("error");
+          onErrorRef.current?.(
+            error instanceof Error
+              ? error.message
+              : "Could not save this map.",
+          );
         }
       } finally {
         savingRef.current = false;
