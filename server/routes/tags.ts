@@ -1,2 +1,2 @@
-import { organizationRoutes } from '../lib/workspace';
-export default organizationRoutes('tags');
+import { organizationRoutes } from "../lib/workspace";
+export default organizationRoutes("tags");

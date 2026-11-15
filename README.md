@@ -13,7 +13,7 @@ single URL to share.
 
 ## Status
 
-Phase 7 implemented locally — JSON/Markdown import and shared document validation. Browser mobile/keyboard smoke and a live legacy audit remain release prerequisites.
+Phases 7–9 implemented locally: import/validation, draft recovery/history, and workspace organization. Browser mobile/keyboard checks and production migration/audit remain release prerequisites.
 
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
@@ -26,15 +26,15 @@ Phase 7 implemented locally — JSON/Markdown import and shared document validat
 - [x] Security headers, image signature checks, document size caps, maintenance cron
 
 Registering creates the account and a Welcome map in one step. Open any map from
-the workspace to edit it; changes autosave after 800 ms. Only changes acknowledged by the server survive reloads.
+the workspace to edit it; changes autosave after 800 ms. Server saves survive reloads; locally acknowledged drafts can also be offered for recovery in the same browser.
 
 ## Phases 7–10
 
-Phase 7 is implemented on this branch. Phases 8–10 remain planned and are not implemented.
+Phases 7–9 are implemented on this branch and verified with local harnesses. Phase 10 remains planned. Browser and live/production checks are separate pending gates.
 
 - **Phase 7:** JSON/Markdown import and shared document validation (implemented).
-- **Phase 8:** Local draft recovery and server version checkpoints.
-- **Phase 9:** Workspace folders, tags, pagination, and bulk actions.
+- **Phase 8:** Local draft recovery and server version checkpoints (implemented).
+- **Phase 9:** Workspace folders, tags, pagination, and bulk actions (implemented).
 - **Phase 10:** AI map generation and branch expansion with preview and undo.
 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
@@ -194,6 +194,8 @@ bun install
 | `bun run typecheck` | Type-checks web, Worker, and infrastructure code separately |
 | `bun run test` | Runs unit and local Miniflare D1/R2 integration tests |
 | `bun run test:phase7` | Runs Phase 7 validator, parser, flow, CLI and D1/R2 regression gates |
+| `bun run smoke:workspace` | Runs 205-map pagination, combined filters, bulk50, owner/migration/race and URL/controller/cache scenarios on local D1/R2 |
+| `bun run smoke:recovery` | Runs local draft, reconnect, checkpoint/CAS and recovery regressions |
 | `bun run smoke:import` | Runs local JSON/Markdown import→edit→save→export smoke scenarios |
 | `bun run audit:documents --help` | Describes local owner-scoped legacy audit and explicit CAS repair |
 
@@ -350,7 +352,7 @@ late writes until an explicit login by that account.
 
 History contains server checkpoints, not every edit: the state before the first
 write, then at most once every five minutes. Restore always checkpoints the previous
-active state, increments the active version, and preserves star/share metadata.
+active state, increments the active version, and preserves star/share/folder/tag metadata.
 History retains at most 20 checkpoints for 30 days. The read-only preview does not
 change the editor; restoring asks how to preserve dirty edits and clears undo/redo.
 Images referenced only by checkpoints remain attached until the map is purged.
@@ -361,3 +363,45 @@ Run `bun run smoke:recovery` for the runnable local recovery/controller/D1/R2 sm
 harness, including two-tab conflict, online reload, reconnect, expired session,
 image restore, local quota, late acknowledgement and logout isolation scenarios.
 This harness does not drive a browser or test live/production services.
+
+### Workspace organization
+
+Use **Manage folders and tags** in the sidebar or workspace to create, rename, or
+explicitly confirm deletion. Names use Unicode NFKC then trimming, 1–60 Unicode
+code points; uniqueness uses JavaScript lowercase per account. Folder deletion
+leaves maps unfiled; tag deletion removes labels. Maps, documents and version
+numbers are preserved. Duplicate inherits the source folder/tags; import and
+recovery copies start unfiled with no tags. These labels are separate from topic
+markers and from the schemaVersion 1 document.
+
+Filter by one folder (or Unfiled) and any combination of up to ten tags (all must
+match), alongside Recents/All/Starred/Shared/Trash and title search. Search treats
+`%`, `_`, and backslash literally and keeps SQLite's ASCII case-insensitive
+matching. Folder/tag, search and sort choices are stored in the workspace URL.
+Search and sort, organization filters/actions, selection and Load more are
+available in the mobile layout; real browser/mobile/keyboard verification remains
+pending.
+
+Lists load 50 maps per page by default, at most 100 through the API. **Load more**
+appends pages and deduplicates IDs; the count reports maps loaded, not a database
+total. Sorting uses a stable ID tie-breaker. Concurrent edits follow current data,
+so pagination is not a snapshot: a changed map can move between pages. Mutations
+invalidate lists/details. Cursors are versioned, bound to account/query/limit and
+rejected with 400 when malformed or used with different filters. List responses
+contain metadata and tags, never document JSON.
+
+Select individual maps or **Select loaded (up to 50)**, then move, add/remove tags,
+star/unstar, trash or restore. A map has at most ten distinct tags and one optional
+folder. Bulk requests accept 1–50 unique map IDs, check every owner/reference and
+lifecycle in one guarded D1 transaction, and reject the whole batch on any invalid
+target or tag-limit conflict. Failed requests preserve the displayed maps and
+selection. Changing search/filter/sort clears selection and starts the matching
+pagination query. Restore applies only to trash; other bulk actions apply only to
+active maps. Bulk purge is unavailable. Late autosave cannot write to a trashed
+map, and metadata actions do not advance the document version.
+
+Apply `0003_workspace_organization.sql` after migrations 0001 and 0002. Empty DB
+and populated phase8 upgrades are exercised locally, preserving documents,
+attachments and checkpoints. Back up and verify a production copy before any live
+migration; application rollback must retain the additive schema. No live migration
+or browser audit is implied by the local smoke results.

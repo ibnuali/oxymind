@@ -20,11 +20,7 @@ import { IMAGE_EXTENSIONS, matchesImageSignature } from "../lib/images";
 import { deleteMapObjects } from "../lib/storage";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
-import {
-  insertMapStatement,
-  toApiMap,
-  type MapRow,
-} from "../lib/maps";
+import { insertMapStatement, toApiMap, type MapRow } from "../lib/maps";
 import {
   createMapSchema,
   importMapSchema,
@@ -39,16 +35,27 @@ const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 maps.use("*", requireUser);
 
-maps.get("/", async c => {
- const query=c.req.query();
- return c.json(await listMaps(c.env.DB,c.get('user').id,{
-  filter:(query.filter??'recent') as import('../../shared/workspace').MapFilter,
-  sort:(query.sort??'recent') as import('../../shared/workspace').MapSort,
-  q:query.q,folderId:query.folderId,tagIds:c.req.queries('tagId'),cursor:query.cursor,
-  limit:query.limit===undefined?undefined:Number(query.limit),
- }));
+maps.get("/", async (c) => {
+  const query = c.req.query();
+  return c.json(
+    await listMaps(c.env.DB, c.get("user").id, {
+      filter: (query.filter ??
+        "recent") as import("../../shared/workspace").MapFilter,
+      sort: (query.sort ??
+        "recent") as import("../../shared/workspace").MapSort,
+      q: query.q,
+      folderId: query.folderId,
+      tagIds: c.req.queries("tagId"),
+      cursor: query.cursor,
+      limit: query.limit === undefined ? undefined : Number(query.limit),
+    }),
+  );
 });
-maps.post('/bulk', async c => c.json(await bulkMaps(c.env.DB,c.get('user').id,await parseBody(c,bulkSchema))));
+maps.post("/bulk", async (c) =>
+  c.json(
+    await bulkMaps(c.env.DB, c.get("user").id, await parseBody(c, bulkSchema)),
+  ),
+);
 
 maps.post("/", async (context) => {
   const user = context.get("user");
@@ -76,7 +83,10 @@ maps.post("/", async (context) => {
     throw new ApiError(500, "MAP_CREATE_FAILED", "Map could not be created");
   }
 
-  return context.json({ map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!) }, 201);
+  return context.json(
+    { map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!) },
+    201,
+  );
 });
 
 maps.post("/import", async (context) => {
@@ -239,7 +249,9 @@ maps.get("/:id", async (context) => {
     .run();
 
   row.last_opened_at = now;
-  return context.json({ map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!) });
+  return context.json({
+    map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!),
+  });
 });
 
 maps.patch("/:id", async (context) => {
@@ -447,8 +459,12 @@ maps.post("/:id/duplicate", async (context) => {
         doc: duplicate,
         now,
       }),
-      context.env.DB.prepare(`UPDATE maps SET folder_id=(SELECT f.id FROM maps s JOIN folders f ON f.id=s.folder_id AND f.owner_id=s.owner_id WHERE s.id=? AND s.owner_id=?) WHERE id=? AND owner_id=?`).bind(id,user.id,newMapId,user.id),
-      context.env.DB.prepare(`INSERT INTO map_tags(map_id,tag_id) SELECT ?,mt.tag_id FROM map_tags mt JOIN tags t ON t.id=mt.tag_id AND t.owner_id=? JOIN maps s ON s.id=mt.map_id AND s.owner_id=? WHERE mt.map_id=?`).bind(newMapId,user.id,user.id,id),
+      context.env.DB.prepare(
+        `UPDATE maps SET folder_id=(SELECT f.id FROM maps s JOIN folders f ON f.id=s.folder_id AND f.owner_id=s.owner_id WHERE s.id=? AND s.owner_id=?) WHERE id=? AND owner_id=?`,
+      ).bind(id, user.id, newMapId, user.id),
+      context.env.DB.prepare(
+        `INSERT INTO map_tags(map_id,tag_id) SELECT ?,mt.tag_id FROM map_tags mt JOIN tags t ON t.id=mt.tag_id AND t.owner_id=? JOIN maps s ON s.id=mt.map_id AND s.owner_id=? WHERE mt.map_id=?`,
+      ).bind(newMapId, user.id, user.id, id),
       ...cloned.attachments.map((a) =>
         attachmentStatement(context.env.DB, newMapId, a),
       ),
@@ -473,7 +489,14 @@ maps.post("/:id/duplicate", async (context) => {
     );
   }
 
-  return context.json({ map: toApiMap((await withMapTags(context.env.DB, user.id, [created]))[0]!) }, 201);
+  return context.json(
+    {
+      map: toApiMap(
+        (await withMapTags(context.env.DB, user.id, [created]))[0]!,
+      ),
+    },
+    201,
+  );
 });
 
 maps.delete("/:id", async (context) => {

@@ -11,10 +11,10 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 import { initials } from "@/lib/format";
-import { useLogout, useMe } from "@/lib/queries";
+import { useLogout, useMe, useOrganization } from "@/lib/queries";
 import { useToast } from "@/components/ToastProvider";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,10 @@ function SidebarLink({
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
+  const location = useLocation();
+  const matchesSearch =
+    !item.to.includes("?") ||
+    location.search === item.to.slice(item.to.indexOf("?"));
 
   return (
     <NavLink
@@ -56,7 +60,7 @@ function SidebarLink({
         cn(
           "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-dash-muted transition-colors outline-none",
           "hover:bg-white/[0.05] hover:text-dash-text focus-visible:ring-2 focus-visible:ring-brand/50",
-          isActive && "bg-white/[0.075] text-dash-text",
+          isActive && matchesSearch && "bg-white/[0.075] text-dash-text",
         )
       }
     >
@@ -66,7 +70,14 @@ function SidebarLink({
   );
 }
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function Sidebar({
+  onNavigate,
+  onManageOrganization,
+}: {
+  onNavigate?: () => void;
+  onManageOrganization?: () => void;
+}) {
+  const folders = useOrganization("folders");
   const { data: user } = useMe();
   const logout = useLogout();
   const { show } = useToast();
@@ -116,6 +127,33 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2">
         {LIBRARY_NAV.map((item) => (
           <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+        ))}
+        <div className="my-3 border-t border-dash-border" />
+        <button
+          type="button"
+          className="rounded px-2.5 py-2 text-left text-sm hover:bg-white/5"
+          onClick={onManageOrganization}
+        >
+          Manage folders and tags
+        </button>
+        <SidebarLink
+          item={{
+            to: "/maps?folderId=unfiled",
+            label: "Unfiled",
+            icon: LayoutGrid,
+          }}
+          onNavigate={onNavigate}
+        />
+        {folders.data?.map((folder) => (
+          <SidebarLink
+            key={folder.id}
+            item={{
+              to: `/maps?folderId=${encodeURIComponent(folder.id)}`,
+              label: folder.name,
+              icon: LayoutGrid,
+            }}
+            onNavigate={onNavigate}
+          />
         ))}
       </nav>
 

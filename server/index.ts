@@ -12,7 +12,6 @@ import shareRoutes from "./routes/share";
 
 const app = new Hono<AppContext>();
 
-
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function isLocalHost(host: string): boolean {

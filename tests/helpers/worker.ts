@@ -17,7 +17,11 @@ export async function worker(organization = true) {
     BUCKET: await mf.getR2Bucket("BUCKET"),
     SESSION_SECRET: "local-test",
   } as unknown as AppEnv;
-  for (const file of ["0001_init.sql", "0002_map_versions.sql", ...(organization ? ["0003_workspace_organization.sql"] : [])]) {
+  for (const file of [
+    "0001_init.sql",
+    "0002_map_versions.sql",
+    ...(organization ? ["0003_workspace_organization.sql"] : []),
+  ]) {
     const migration = await readFile(
       new URL(`../../migrations/${file}`, import.meta.url),
       "utf8",

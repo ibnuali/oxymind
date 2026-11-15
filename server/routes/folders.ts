@@ -1,2 +1,2 @@
-import { organizationRoutes } from '../lib/workspace';
-export default organizationRoutes('folders');
+import { organizationRoutes } from "../lib/workspace";
+export default organizationRoutes("folders");
