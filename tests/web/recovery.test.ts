@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { createDraftRepository } from "../../src/features/editor/persist/draftRepository";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HistoryPreview } from "../../src/features/editor/panels/HistoryPanel";
@@ -72,6 +74,7 @@ function setup() {
     copy,
     restore,
     getVersion: () => version,
+    getDoc: () => current,
   });
   return {
     flow,
@@ -167,4 +170,60 @@ it("keeps an invalid draft downloadable without replacing the live editor", asyn
   ).rejects.toThrow("Download JSON");
   expect(s.replace).not.toHaveBeenCalled();
   await s.c.dispose();
+});
+
+it.each([false, true])("history keep-copy preserves latest memory after quota failure (copy fails: %s)", async (copyFails) => {
+  const repo = createDraftRepository(crypto.randomUUID());
+  const store = createEditorStore(richDoc());
+  const key = { userId: "alice", mapId: store.getState().doc.id, tabId: "current" };
+  let version = 3;
+  const c = createSaveController({
+    repository: repo, key, initialVersion: version,
+    save: async () => { throw new TypeError("offline"); },
+    onState: (s) => { version = s.version; },
+  });
+  c.pause();
+  const unsubscribe = store.subscribe((s, p) => { if (s.doc !== p.doc) c.changed(s.doc); });
+  const copied: unknown[] = [];
+  const restore = vi.fn(async () => ({ doc: richDoc(), version: 4 }));
+  const flow = createRecoveryFlow({
+    controller: c, repository: repo, key,
+    server: { doc: store.getState().doc, version },
+    getDoc: () => store.getState().doc,
+    getVersion: () => version,
+    replace: (doc) => store.getState().replaceDoc(doc),
+    copy: async (doc) => {
+      copied.push(structuredClone(doc));
+      if (copyFails) throw new Error("copy unavailable");
+    }, restore,
+  });
+  try {
+    store.getState().apply((d) => { d.title = "older persisted"; });
+    await c.settle();
+    vi.spyOn(repo, "put").mockRejectedValue(new DOMException("quota", "QuotaExceededError"));
+    store.getState().apply((d) => {
+      d.title = "LATEST UNSAVED";
+      d.sheets[0]!.root.text = "Latest exact content — 日本語";
+    });
+    const latest = structuredClone(store.getState().doc);
+    const past = store.getState().past;
+    expect((await repo.list("alice"))[0]!.doc.title).toBe("older persisted");
+    if (copyFails) {
+      await expect(flow.restoreCheckpoint("v", async () => "keep-copy")).rejects.toThrow("copy unavailable");
+      expect(restore).not.toHaveBeenCalled();
+      expect(store.getState().doc).toEqual(latest);
+      expect(store.getState().past).toBe(past);
+      expect(c.isDirty()).toBe(true);
+      expect((await repo.list("alice"))[0]!.doc.title).toBe("older persisted");
+    } else {
+      expect(await flow.restoreCheckpoint("v", async () => "keep-copy")).toBe(true);
+      expect(restore).toHaveBeenCalledTimes(1);
+      expect(store.getState().past).toHaveLength(0);
+      expect(c.isDirty()).toBe(false);
+    }
+    expect(copied).toEqual([latest]);
+  } finally {
+    unsubscribe();
+    await c.dispose();
+  }
 });

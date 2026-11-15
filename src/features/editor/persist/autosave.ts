@@ -85,6 +85,7 @@ export function useAutosave({
       server: initial.current,
       replace: (doc) => store.getState().replaceDoc(doc),
       getVersion: () => statusRef.current.version,
+      getDoc: () => store.getState().doc,
       copy: (doc) => api.maps.import({ doc }),
       restore: async (id, baseVersion) => {
         const { map } = await api.maps.restoreVersion(mapId, id, {

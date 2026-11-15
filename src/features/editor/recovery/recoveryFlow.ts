@@ -19,6 +19,7 @@ export function createRecoveryFlow(d: {
     baseVersion: number,
   ) => Promise<{ doc: Doc; version: number }>;
   getVersion: () => number;
+  getDoc: () => Doc;
 }) {
   const c = d.controller;
   async function adopt(doc: Doc, version: number) {
@@ -79,13 +80,8 @@ export function createRecoveryFlow(d: {
             return false;
           }
           if (action === "keep-copy") {
-            const drafts = await d.repository.list(d.key.userId, d.key.mapId);
-            const own = drafts.find((x) => x.tabId === d.key.tabId);
-            if (!own)
-              throw new Error(
-                "Local storage is unavailable. Download JSON before restoring.",
-              );
-            await d.copy(own.doc);
+            // Local persistence can fail while the editor still holds newer edits.
+            await d.copy(d.getDoc());
           }
           if (action === "save") {
             c.resume();

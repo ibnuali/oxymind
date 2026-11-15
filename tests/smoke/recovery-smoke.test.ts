@@ -69,6 +69,7 @@ it("two tabs, reload, reconnect, expired session, image checkpoint restore and a
       },
       copy: (d) => w.request("/maps/import", "POST", { doc: d }),
       getVersion: () => status.version,
+      getDoc: () => current,
       restore: async (id, baseVersion) => {
         const r = await w.request(
           `/maps/${map.id}/versions/${id}/restore`,
