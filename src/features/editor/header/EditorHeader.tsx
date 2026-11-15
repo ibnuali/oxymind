@@ -73,6 +73,7 @@ function ToolbarButton({
 export type HeaderSaveState =
   | "idle"
   | "saving"
+  | "retrying"
   | "saved"
   | "error"
   | "conflict";
@@ -209,7 +210,7 @@ export function EditorHeader({
                     : "text-chrome-muted",
               )}
             >
-              {saveState === "saving"
+              {saveState === "saving" || saveState === "retrying"
                 ? "Saving…"
                 : saveState === "saved"
                   ? "Saved"

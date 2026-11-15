@@ -1,0 +1,43 @@
+import 'fake-indexeddb/auto';
+import { afterEach, it, expect, vi } from 'vitest';
+import { createDraftRepository } from '../../src/features/editor/persist/draftRepository';
+import { createSaveController } from '../../src/features/editor/persist/saveController';
+import { richDoc } from '../fixtures/documents';
+function memoryRepository(){ const rows=new Map<string,any>();return {async put(d:any){rows.set(d.tabId,d);},async list(u:string,m?:string){return [...rows.values()].filter(d=>d.userId===u&&(!m||d.mapId===m));},async acknowledge(k:any,r:number,v:number){const d=rows.get(k.tabId);if(d?.revision===r)rows.delete(k.tabId);else if(d)rows.set(k.tabId,{...d,baseVersion:v});},async remove(k:any){rows.delete(k.tabId);},async clearUser(){rows.clear();}};}
+const key={userId:'a',mapId:'m',tabId:'t'};
+afterEach(()=>vi.useRealTimers());
+function setup(save = vi.fn(async()=>({version:2})), repository:import('../../src/features/editor/persist/draftRepository').DraftRepository=memoryRepository()) {
+ const states:any[]=[]; const c=createSaveController({repository,key,initialVersion:1,save,onState:s=>states.push(s)});
+ return {c,save,repository,states};
+}
+it('retains revision 2 when revision 1 acknowledges late, single flight', async()=>{
+ const {c,repository,save}=setup(vi.fn(()=>new Promise<{version:number}>(resolve=>{ finish=resolve; })));
+ let finish!:(v:{version:number})=>void;
+ c.changed(richDoc()); const flight=c.flush(); await new Promise(r=>setTimeout(r,20));
+ c.changed({...richDoc(),title:'new'}); await new Promise(r=>setTimeout(r,300));
+ finish({version:2}); await flight;
+ expect((await repository.list('a','m'))[0]).toMatchObject({revision:2,baseVersion:2,doc:{title:'new'}});
+ expect(save).toHaveBeenCalledTimes(1); await c.dispose();
+});
+it('debounces local at 250ms and remote at 800ms and caps max wait', async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']}); const {c,save}=setup(); c.changed(richDoc());
+ await vi.advanceTimersByTimeAsync(799); expect(save).toHaveBeenCalledTimes(0);
+ await vi.advanceTimersByTimeAsync(1); expect(save).toHaveBeenCalledTimes(1); await c.dispose();
+ const b=setup(); for(let i=0;i<10;i++){b.c.changed(richDoc());await vi.advanceTimersByTimeAsync(500);}
+ expect(b.save).toHaveBeenCalledTimes(1); await b.c.dispose();
+});
+it.each([400,401,403,404,409,413])('blocks permanent %s even after edits/reconnect',async status=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']}); const {c,save,states}=setup(vi.fn(async()=>{throw {status,version:7};}));
+ c.changed(richDoc());await c.flush();c.changed(richDoc());c.retry();await vi.advanceTimersByTimeAsync(60000);
+ expect(save).toHaveBeenCalledTimes(1);expect(states.at(-1).remote).toBe(status===409?'conflict':'error'); await c.dispose();
+});
+it('backs off transient failures, online accelerates, pause/settle and dispose suppress callbacks',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']}); const {c,save,states}=setup(vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue({version:2}));
+ c.changed(richDoc());await c.flush();expect(states.at(-1).remote).toBe('retrying');await vi.advanceTimersByTimeAsync(999);expect(save).toHaveBeenCalledTimes(1);
+ c.retry();await vi.advanceTimersByTimeAsync(0);expect(save).toHaveBeenCalledTimes(2);c.pause();await c.settle();c.resetBase(richDoc(),3);c.resume();await c.dispose();
+ const n=states.length; c.changed(richDoc());await vi.advanceTimersByTimeAsync(30000);expect(states.length).toBe(n);
+});
+it('reports quota failure honestly while allowing remote save',async()=>{
+ const r=createDraftRepository(crypto.randomUUID());r.put=async()=>{throw new Error('quota');};const {c,states,save}=setup(undefined,r);
+ c.changed(richDoc());await c.flush();expect(save).toHaveBeenCalledTimes(1);expect(states.some(s=>s.local==='error')).toBe(true);await c.dispose();
+});

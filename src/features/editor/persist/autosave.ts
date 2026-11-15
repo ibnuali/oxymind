@@ -1,222 +1,30 @@
-import { validateDoc } from "@shared/validation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, api } from "@/lib/api";
-import type { EditorStoreApi } from "../store";
-import { buildAutosavePayload } from "./autosavePayload";
-
-export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
-
-const DEBOUNCE_MS = 800;
-const MAX_WAIT_MS = 5000;
-
-export function useAutosave({
-  store,
-  mapId,
-  initialVersion,
-  onError,
-}: {
-  store: EditorStoreApi;
-  mapId: string;
-  initialVersion: number;
-  onError?: (message: string) => void;
-}) {
-  const [state, setState] = useState<SaveState>("idle");
-  const [conflictVersion, setConflictVersion] = useState<number | null>(null);
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
-
-  const versionRef = useRef(initialVersion);
-  const dirtyRef = useRef(false);
-  const savingRef = useRef(false);
-  const blockedRef = useRef(false);
-  const conflictRef = useRef<number | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const firstDirtyRef = useRef<number | null>(null);
-  const mountedRef = useRef(true);
-  const scheduleRef = useRef<() => void>(() => {});
-  const saveRef = useRef<(init?: { keepalive?: boolean }) => Promise<void>>(
-    async () => {},
-  );
-
-  const setSaveState = useCallback((next: SaveState) => {
-    if (mountedRef.current) setState(next);
-  }, []);
-
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const save = useCallback(
-    async (init?: { keepalive?: boolean }) => {
-      clearTimer();
-
-      if (!dirtyRef.current || savingRef.current || blockedRef.current) {
-        return;
-      }
-
-      savingRef.current = true;
-      dirtyRef.current = false;
-      firstDirtyRef.current = null;
-      setSaveState("saving");
-
-      const doc = store.getState().doc;
-      const validation = validateDoc(doc);
-
-      if (!validation.ok) {
-        savingRef.current = false;
-        dirtyRef.current = true;
-        setSaveState("error");
-        onErrorRef.current?.(
-          "This map needs repair before saving. Download JSON to preserve your work.",
-        );
-        return;
-      }
-
-      try {
-        const result = await api.maps.update(
-          mapId,
-          buildAutosavePayload(doc, versionRef.current),
-          init,
-        );
-
-        versionRef.current = result.version;
-
-        if (mountedRef.current) {
-          setSaveState(dirtyRef.current ? "idle" : "saved");
-        }
-
-        if (dirtyRef.current) {
-          scheduleRef.current();
-        }
-      } catch (error) {
-        dirtyRef.current = true;
-
-        if (error instanceof ApiError && error.status === 409) {
-          blockedRef.current = true;
-          conflictRef.current = error.version ?? null;
-          if (mountedRef.current) {
-            setConflictVersion(error.version ?? null);
-            setState("conflict");
-          }
-        } else {
-          setSaveState("error");
-          onErrorRef.current?.(
-            error instanceof Error ? error.message : "Could not save this map.",
-          );
-        }
-      } finally {
-        savingRef.current = false;
-      }
-    },
-    [clearTimer, mapId, setSaveState, store],
-  );
-
-  saveRef.current = save;
-
-  const schedule = useCallback(() => {
-    if (blockedRef.current) return;
-
-    const now = Date.now();
-    if (firstDirtyRef.current === null) {
-      firstDirtyRef.current = now;
-    }
-
-    const elapsed = now - firstDirtyRef.current;
-    const delay = Math.max(0, Math.min(DEBOUNCE_MS, MAX_WAIT_MS - elapsed));
-
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      void saveRef.current();
-    }, delay);
-  }, []);
-
-  useEffect(() => {
-    scheduleRef.current = schedule;
-  }, [schedule]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = store.subscribe((current, previous) => {
-      if (current.doc === previous.doc) return;
-
-      dirtyRef.current = true;
-      if (mountedRef.current) {
-        setState((value) =>
-          value === "saved" || value === "error" ? "idle" : value,
-        );
-      }
-      scheduleRef.current();
-    });
-
-    return () => unsubscribe();
-  }, [store]);
-
-  useEffect(() => {
-    const flush = () => {
-      void saveRef.current({ keepalive: true });
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("pagehide", flush);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("pagehide", flush);
-      clearTimer();
-      flush();
-    };
-  }, [clearTimer]);
-
-  const reloadLatest = useCallback(async () => {
-    const result = await api.maps.get(mapId);
-    store.getState().replaceDoc(result.map.doc);
-
-    versionRef.current = result.map.version;
-    dirtyRef.current = false;
-    blockedRef.current = false;
-    conflictRef.current = null;
-    firstDirtyRef.current = null;
-
-    setConflictVersion(null);
-    setSaveState("saved");
-  }, [mapId, setSaveState, store]);
-
-  const overwrite = useCallback(async () => {
-    const version = conflictRef.current;
-    if (version === null) return;
-
-    blockedRef.current = false;
-    conflictRef.current = null;
-    versionRef.current = version;
-    dirtyRef.current = true;
-
-    setConflictVersion(null);
-    setSaveState("idle");
-    await saveRef.current();
-  }, [setSaveState]);
-
-  return {
-    state,
-    conflictVersion,
-    reloadLatest,
-    overwrite,
-    saveNow: () => saveRef.current(),
-  };
+import { useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { useMe } from '@/lib/queries';
+import type { EditorStoreApi } from '../store';
+import { buildAutosavePayload } from './autosavePayload';
+import { draftRepository } from './draftRepository';
+import { createSaveController, type SaveController, type SaveStatus } from './saveController';
+export type SaveState=SaveStatus['remote'];
+// A fresh mount owns a fresh draft key, including when a browser duplicates a tab.
+export function useAutosave({store,mapId,initialVersion,onError}:{store:EditorStoreApi;mapId:string;initialVersion:number;onError?:(message:string)=>void}){
+ const me=useMe();const [tabId]=useState(()=>crypto.randomUUID());
+ const [status,setStatus]=useState<SaveStatus>({remote:'idle',local:'saved',version:initialVersion,conflictVersion:null});
+ const controller=useRef<SaveController|null>(null);const error=useRef(onError);error.current=onError;
+ useEffect(()=>{
+  if(!me.data)return;
+  const c=createSaveController({repository:draftRepository,key:{userId:me.data.id,mapId,tabId},initialVersion,
+   save:(doc,version)=>api.maps.update(mapId,buildAutosavePayload(doc,version)),
+   onState:s=>{setStatus(s);if(s.remote==='error')error.current?.('Server save failed. Your local draft is retained when local storage is available.');}});
+  controller.current=c;
+  const unsubscribe=store.subscribe((s,p)=>{if(s.doc!==p.doc)c.changed(s.doc);});
+  const flush=()=>{void c.flush();};const online=()=>c.retry();const visibility=()=>{if(document.visibilityState==='hidden')flush();};
+  window.addEventListener('online',online);window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',visibility);
+  return ()=>{unsubscribe();window.removeEventListener('online',online);window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',visibility);void c.dispose();controller.current=null;};
+ },[store,mapId,initialVersion,me.data?.id,tabId]);
+ return {state:status.remote,conflictVersion:status.conflictVersion,status,controller,
+  async reloadLatest(){const c=controller.current;if(!c)return;c.pause();await c.settle();const {map}=await api.maps.get(mapId);store.getState().replaceDoc(map.doc);c.resetBase(map.doc,map.version);c.resume();},
+  async overwrite(){if(status.conflictVersion!==null)await controller.current?.overwrite(store.getState().doc,status.conflictVersion);},
+  saveNow:()=>controller.current?.flush(),
+ };
 }
