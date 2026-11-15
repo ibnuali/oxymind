@@ -25,7 +25,10 @@ async function imageFixture() {
   sqlite.prepare("INSERT INTO attachments VALUES (?, ?, ?, ?, ?, ?)").run("attachment", map.id, key, "image/png", 4, Date.now());
   map.doc.sheets[0]!.root.image = { key, width: 100, height: 100 };
   // One attachment referenced by multiple topics and sheets must be copied once.
-  map.doc.sheets.push({ ...structuredClone(map.doc.sheets[0]!), id: "second" });
+  const secondSheet = structuredClone(map.doc.sheets[0]!);
+  secondSheet.id = "second";
+  secondSheet.root.id = "second-root";
+  map.doc.sheets.push(secondSheet);
   expect((await request(`maps/${map.id}`, "PATCH", { doc: map.doc, baseVersion: 1 })).status).toBe(200);
   return { ...fixture, key };
 }

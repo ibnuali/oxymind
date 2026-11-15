@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import type { AppContext, AuthUser } from "../env";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
@@ -14,6 +14,8 @@ import { loginSchema, registerSchema } from "../lib/validate";
 import { createDocFromTemplate } from "../../shared/templates";
 import { first, run } from "../lib/db";
 import { sha256Base64Url } from "../lib/crypto";
+import { clientIp } from "../lib/request";
+import { turnstileSiteKey, verifyTurnstile } from "../lib/turnstile";
 import { requireUser } from "../middleware/auth";
 
 const MAX_ATTEMPTS = 10;
@@ -43,18 +45,18 @@ function publicUser(user: {
   };
 }
 
-function clientIp(context: Context<AppContext>): string {
-  return (
-    context.req.header("cf-connecting-ip") ??
-    context.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-    "local"
-  );
-}
-
 const auth = new Hono<AppContext>();
+
+auth.get("/config", (context) => {
+  return context.json({
+    turnstileSiteKey: turnstileSiteKey(context.env),
+  });
+});
 
 auth.post("/register", async (context) => {
   const data = await parseBody(context, registerSchema);
+  await verifyTurnstile(context, data.turnstileToken);
+
   const email = data.email.trim().toLowerCase();
   const name = data.name.trim();
 
@@ -125,6 +127,8 @@ auth.post("/register", async (context) => {
 
 auth.post("/login", async (context) => {
   const data = await parseBody(context, loginSchema);
+  await verifyTurnstile(context, data.turnstileToken);
+
   const email = data.email.trim().toLowerCase();
   const identifier = await sha256Base64Url(
     `${email}|${clientIp(context)}`,

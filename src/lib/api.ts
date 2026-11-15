@@ -1,3 +1,4 @@
+import type { ImportWarning } from "@shared/import";
 import type { Doc } from "@shared/doc";
 
 export interface User {
@@ -7,16 +8,22 @@ export interface User {
   createdAt: number;
 }
 
-export interface MapSummary {
+export type { MapSummary, MapFilter, MapSort } from "@shared/workspace";
+import type {
+  MapSummary,
+  MapListInput,
+  MapPage,
+  BulkInput,
+  Folder,
+  Tag,
+} from "@shared/workspace";
+
+export interface VersionSummary {
   id: string;
+  sourceVersion: number;
   title: string;
-  starred: boolean;
-  trashedAt: number | null;
-  version: number;
   createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  thumbnailUrl: string | null;
+  reason: string;
 }
 
 export interface MapDetail extends MapSummary {
@@ -30,9 +37,6 @@ export interface SharedMap {
   updatedAt: number;
   doc: Doc;
 }
-
-export type MapFilter = "recent" | "all" | "starred" | "shared" | "trash";
-export type MapSort = "recent" | "created" | "title";
 
 export interface MapUpdateInput {
   title?: string;
@@ -63,10 +67,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     credentials: "same-origin",
     ...options,
@@ -82,12 +83,10 @@ async function request<T>(
     return undefined as T;
   }
 
-  const data = (await response.json().catch(() => null)) as
-    | {
-        error?: { code?: string; message?: string; details?: unknown };
-        version?: number;
-      }
-    | null;
+  const data = (await response.json().catch(() => null)) as {
+    error?: { code?: string; message?: string; details?: unknown };
+    version?: number;
+  } | null;
 
   if (!response.ok) {
     throw new ApiError(
@@ -102,37 +101,101 @@ async function request<T>(
   return data as T;
 }
 
+function metadataApi<T>(kind: "folders" | "tags") {
+  return {
+    list: () => request<Record<typeof kind, T[]>>(`/api/${kind}`),
+    create: (name: string) =>
+      request<unknown>(`/api/${kind}`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }),
+    rename: (id: string, name: string) =>
+      request<unknown>(`/api/${kind}/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      }),
+    delete: (id: string) =>
+      request<void>(`/api/${kind}/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+  };
+}
 export const api = {
+  ai: {
+    status: () => request<import("@shared/ai").AiStatus>("/api/ai/status"),
+    propose: (input: import("@shared/ai").AiRequest, signal?: AbortSignal) =>
+      request<import("@shared/ai").AiResult>("/api/ai/proposals", {method: "POST", body: JSON.stringify(input), signal}),
+  },
+  folders: metadataApi<Folder>("folders"),
+  tags: metadataApi<Tag>("tags"),
   auth: {
+    config: () =>
+      request<{ turnstileSiteKey: string | null }>("/api/auth/config"),
     me: () => request<{ user: User }>("/api/auth/me"),
-    login: (input: { email: string; password: string }) =>
+    login: (input: {
+      email: string;
+      password: string;
+      turnstileToken?: string;
+    }) =>
       request<{ user: User }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    register: (input: { name: string; email: string; password: string }) =>
+    register: (input: {
+      name: string;
+      email: string;
+      password: string;
+      turnstileToken?: string;
+    }) =>
       request<{ user: User }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    logout: () =>
-      request<void>("/api/auth/logout", { method: "POST" }),
+    logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   },
   maps: {
-    list: (input: {
-      filter: MapFilter;
-      q?: string;
-      sort: MapSort;
-    }) => {
+    versions: (id: string) =>
+      request<{ versions: VersionSummary[] }>(
+        `/api/maps/${encodeURIComponent(id)}/versions`,
+      ),
+    version: (id: string, versionId: string) =>
+      request<{ version: VersionSummary & { doc: Doc } }>(
+        `/api/maps/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`,
+      ),
+    restoreVersion: (
+      id: string,
+      versionId: string,
+      input: { baseVersion: number },
+    ) =>
+      request<{ map: MapDetail }>(
+        `/api/maps/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/restore`,
+        { method: "POST", body: JSON.stringify(input) },
+      ),
+    import: (input: { doc: Doc }) =>
+      request<{ map: MapDetail; warnings: ImportWarning[] }>(
+        "/api/maps/import",
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(30_000),
+        },
+      ),
+    bulk: (input: BulkInput) =>
+      request<{ updatedIds: string[] }>("/api/maps/bulk", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    list: (input: MapListInput) => {
       const params = new URLSearchParams({
         filter: input.filter,
         sort: input.sort,
       });
       if (input.q) params.set("q", input.q);
-
-      return request<{ maps: MapSummary[] }>(
-        `/api/maps?${params.toString()}`,
-      );
+      if (input.folderId) params.set("folderId", input.folderId);
+      for (const id of input.tagIds ?? []) params.append("tagId", id);
+      if (input.cursor) params.set("cursor", input.cursor);
+      if (input.limit !== undefined) params.set("limit", String(input.limit));
+      return request<MapPage>(`/api/maps?${params.toString()}`);
     },
     get: (id: string) =>
       request<{ map: MapDetail }>(`/api/maps/${encodeURIComponent(id)}`),
@@ -205,9 +268,7 @@ export const api = {
   },
   share: {
     get: (token: string) =>
-      request<{ map: SharedMap }>(
-        `/api/share/${encodeURIComponent(token)}`,
-      ),
+      request<{ map: SharedMap }>(`/api/share/${encodeURIComponent(token)}`),
   },
 };
 

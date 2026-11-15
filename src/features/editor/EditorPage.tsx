@@ -1,3 +1,7 @@
+import { RecoveryDialog } from "./recovery/RecoveryDialog";
+import { AiPanel } from "./panels/AiPanel";
+import { HistoryPanel } from "./panels/HistoryPanel";
+import { validateDoc } from "@shared/validation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { findParent } from "@shared/tree";
@@ -76,6 +80,8 @@ function EditorSession({ map }: { map: MapDetail }) {
     useState<AnnotationTarget | null>(null);
   const [annotationValue, setAnnotationValue] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [thumbnailEpoch, setThumbnailEpoch] = useState(0);
   const { show: showToast } = useToast();
   const didMountRef = useRef(false);
 
@@ -95,7 +101,7 @@ function EditorSession({ map }: { map: MapDetail }) {
     initialVersion: map.version,
     onError: (message) => showToast(message, "error"),
   });
-  useThumbnailSync(store, map.id, autosave.state);
+  useThumbnailSync(store, map.id, autosave.state, thumbnailEpoch);
   const updateMap = useUpdateMap();
 
   useEffect(() => {
@@ -104,9 +110,7 @@ function EditorSession({ map }: { map: MapDetail }) {
 
       const target = event.target as HTMLElement | null;
       if (
-        target?.closest(
-          "input, textarea, select, [contenteditable='true']",
-        )
+        target?.closest("input, textarea, select, [contenteditable='true']")
       ) {
         return;
       }
@@ -123,9 +127,7 @@ function EditorSession({ map }: { map: MapDetail }) {
     setPanel((current) => (current === next ? null : next));
   };
 
-  const handleFileChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     const targetId = selectedIds[0];
@@ -168,6 +170,12 @@ function EditorSession({ map }: { map: MapDetail }) {
   };
 
   const handleReload = async () => {
+    if (
+      !window.confirm(
+        "Load latest and discard this tab’s edits? Download JSON or save a new map first if you need them.",
+      )
+    )
+      return;
     setResolveError(null);
     try {
       await autosave.reloadLatest();
@@ -201,15 +209,11 @@ function EditorSession({ map }: { map: MapDetail }) {
       : undefined;
   const annotationSummary =
     annotationTarget?.kind === "summary"
-      ? sheet.summaries.find(
-          (summary) => summary.id === annotationTarget.id,
-        )
+      ? sheet.summaries.find((summary) => summary.id === annotationTarget.id)
       : undefined;
   const annotationBoundary =
     annotationTarget?.kind === "boundary"
-      ? sheet.boundaries.find(
-          (boundary) => boundary.id === annotationTarget.id,
-        )
+      ? sheet.boundaries.find((boundary) => boundary.id === annotationTarget.id)
       : undefined;
   const annotationInitial =
     annotationRelationship?.label ??
@@ -347,6 +351,19 @@ function EditorSession({ map }: { map: MapDetail }) {
     <div className="relative flex h-screen flex-col overflow-hidden">
       <EditorHeader
         title={doc.title}
+        onHistory={() => setHistoryOpen(true)}
+        onRename={() => {
+          const title = window.prompt("Map title", doc.title);
+          if (title === null) return;
+          if (!title.trim() || title.trim().length > 200) {
+            showToast("Use a title between 1 and 200 characters.", "error");
+            return;
+          }
+          store.getState().apply((draft) => {
+            draft.title = title.trim();
+            draft.sheets[0]!.title = title.trim();
+          });
+        }}
         starred={map.starred}
         onToggleStar={() =>
           updateMap.mutate({ id: map.id, starred: !map.starred })
@@ -374,6 +391,63 @@ function EditorSession({ map }: { map: MapDetail }) {
         onShortcuts={() => setShortcutsOpen(true)}
       />
 
+      {!autosave.ready && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/95">
+          Checking local drafts…
+        </div>
+      )}
+      <RecoveryDialog
+        drafts={autosave.drafts}
+        resolve={autosave.resolveRecovery}
+      />
+      <Modal
+        open={!!autosave.recoveryError}
+        title="Local recovery unavailable"
+        onClose={() => {}}
+        footer={
+          <Button onClick={autosave.continueWithoutRecovery}>
+            Continue without recovery
+          </Button>
+        }
+      >
+        <p>{autosave.recoveryError}</p>
+      </Modal>
+      {historyOpen && (
+        <HistoryPanel
+          mapId={map.id}
+          onClose={() => setHistoryOpen(false)}
+          onRestore={async (id, decide) => {
+            const restored = await autosave.restoreCheckpoint(id, decide);
+            if (restored) setThumbnailEpoch((n) => n + 1);
+            return restored;
+          }}
+        />
+      )}
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-center gap-3 bg-chrome-bg px-2 text-xs text-chrome-muted"
+      >
+        <span>
+          {autosave.status.local === "saved"
+            ? "Local: up to date"
+            : autosave.status.local === "error"
+              ? "Local storage failed — download JSON"
+              : "Local draft pending"}
+        </span>
+        <span>
+          Server: {autosave.state} · version {autosave.status.version}
+        </span>
+        {autosave.state === "error" && <Link to="/login">Sign in again</Link>}
+        {autosave.status.local === "error" && (
+          <button
+            type="button"
+            className="underline"
+            onClick={() => exportJson(doc)}
+          >
+            Download JSON
+          </button>
+        )}
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -382,6 +456,31 @@ function EditorSession({ map }: { map: MapDetail }) {
         onChange={(event) => void handleFileChange(event)}
       />
 
+      {autosave.state === "error" ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-3 py-2 text-sm text-amber-950"
+        >
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void autosave.retrySave()}
+          >
+            Retry save
+          </button>
+          <span>
+            This map could not be saved. Download JSON to preserve your changes
+            before repairing or retrying.
+          </span>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => exportJson(doc)}
+          >
+            Download JSON
+          </button>
+        </div>
+      ) : null}
       {relationshipMode ? (
         <div className="pointer-events-none absolute top-14 left-1/2 z-30 -translate-x-1/2 rounded-full border border-chrome-border bg-white/95 px-3 py-1.5 text-[11px] text-chrome-text shadow-[0_8px_20px_rgba(16,16,20,0.12)]">
           Click the source topic, then the target · Esc to cancel
@@ -411,7 +510,9 @@ function EditorSession({ map }: { map: MapDetail }) {
 
         {panel ? (
           <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl md:static md:z-auto md:shadow-none">
-            {panel === "markers" ? (
+            {panel === "ai" ? (
+              <AiPanel mapId={map.id} onClose={() => setPanel(null)} />
+            ) : panel === "markers" ? (
               <MarkerPanel
                 sheet={sheet}
                 selectedIds={selectedIds}
@@ -551,6 +652,22 @@ function EditorSession({ map }: { map: MapDetail }) {
         onClose={() => {}}
         footer={
           <>
+            <Button onClick={() => exportJson(doc)}>Download JSON</Button>
+            <Button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Save as a new map? Image references will be removed.",
+                  )
+                )
+                  void autosave.saveCopy().then(
+                    () => showToast("Copy created in your workspace."),
+                    (e) => setResolveError(e.message),
+                  );
+              }}
+            >
+              Save as new map
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -638,5 +755,27 @@ export default function EditorPage() {
     return <EditorError error={null} />;
   }
 
+  const validation = validateDoc(mapQuery.data.doc);
+  if (!validation.ok)
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-dash-bg p-6 text-dash-text">
+        <h1 className="text-lg font-semibold">This map needs repair</h1>
+        <p className="max-w-lg text-sm">
+          This legacy document cannot safely open in the editor. Download the
+          original JSON to preserve all content; no topics have been removed.
+        </p>
+        <ul className="max-h-64 overflow-auto text-sm">
+          {validation.issues.map((issue, index) => (
+            <li key={index}>
+              {issue.path.join(".") || "document"}: {issue.message}
+            </li>
+          ))}
+        </ul>
+        <Button onClick={() => exportJson(mapQuery.data!.doc)}>
+          Download JSON
+        </Button>
+        <Link to="/">Back to files</Link>
+      </div>
+    );
   return <LoadedEditor key={mapQuery.data.id} map={mapQuery.data} />;
 }

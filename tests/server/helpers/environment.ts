@@ -1,13 +1,16 @@
 /// <reference types="node" />
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { URL } from "node:url";
 import type { AppEnv } from "../../../server/env";
 import { sha256Base64Url } from "../../../server/lib/crypto";
 
 export async function createEnvironment() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../../../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const migrations = new URL("../../../migrations/", import.meta.url);
+  for (const file of readdirSync(migrations).filter((file) => file.endsWith(".sql")).sort()) {
+    sqlite.exec(readFileSync(new URL(file, migrations), "utf8"));
+  }
   const DB = {
     prepare(query: string) {
       let args: (string | number | null)[] = [];
@@ -39,7 +42,7 @@ export async function createEnvironment() {
     },
     async get(key: string) {
       const object = objects.get(key);
-      return object ? { ...object, body: new Response(object.bytes).body, size: object.bytes.length } : null;
+      return object ? { ...object, body: new Response(object.bytes).body, size: object.bytes.length, arrayBuffer: async () => new Response(object.bytes).arrayBuffer() } : null;
     },
     async delete(keys: string | string[]) { for (const key of [keys].flat()) objects.delete(key); },
     async list({ prefix }: { prefix: string }) {

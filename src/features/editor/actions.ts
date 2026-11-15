@@ -39,6 +39,28 @@ function draftSheet(
   );
 }
 
+// Keep annotation references consistent in the same undo transaction as tree edits.
+function reconcileAnnotations(sheet: Draft<Sheet>): void {
+  const topics = new Map<string, Topic>();
+  walk(sheet.root as Topic, (topic) => topics.set(topic.id, topic));
+  sheet.relationships = sheet.relationships.filter(
+    (relationship) =>
+      topics.has(relationship.fromTopicId) && topics.has(relationship.toTopicId),
+  );
+  sheet.boundaries = sheet.boundaries.filter((boundary) =>
+    topics.has(boundary.topicId),
+  );
+  sheet.summaries = sheet.summaries.filter((summary) => {
+    const parent = topics.get(summary.parentTopicId);
+    if (!parent) return false;
+    const children = new Set(parent.children.map((child) => child.id));
+    summary.childIds = [...new Set(summary.childIds)].filter((id) =>
+      children.has(id),
+    );
+    return summary.childIds.length > 0;
+  });
+}
+
 export function addChild(
   store: EditorStoreApi,
   parentId: string,
@@ -147,6 +169,7 @@ export function deleteSelection(store: EditorStoreApi): void {
     for (const id of keep) {
       removeTopic(target.root as Topic, id);
     }
+    reconcileAnnotations(target);
   });
 
   store.getState().select(nextSelection ? [nextSelection] : []);
@@ -189,6 +212,7 @@ export function moveTopicTo(
 
     parent.collapsed = false;
     moveTopic(sheetDraft.root as Topic, topicId, parentId, index);
+    reconcileAnnotations(sheetDraft);
   });
 
   store.getState().selectOnly(topicId);

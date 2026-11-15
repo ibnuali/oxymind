@@ -5,11 +5,13 @@ export const registerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().max(254).email(),
   password: z.string().min(8).max(128),
+  turnstileToken: z.string().trim().max(4096).optional(),
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().max(254).email(),
   password: z.string().min(1).max(128),
+  turnstileToken: z.string().trim().max(4096).optional(),
 });
 
 export const createMapSchema = z.object({
@@ -17,30 +19,10 @@ export const createMapSchema = z.object({
   templateId: z.enum(TEMPLATE_IDS).optional(),
 });
 
-const docSchema = z.object({
-  schemaVersion: z.literal(1),
-  id: z.string().min(1),
-  title: z.string().max(200),
-  themeId: z.string().min(1).max(50),
-  sheets: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        title: z.string().max(200),
-        layout: z.enum(["unbalanced", "balanced", "org"]),
-        root: z.any(),
-        relationships: z.array(z.any()),
-        summaries: z.array(z.any()),
-        boundaries: z.array(z.any()),
-      }),
-    )
-    .min(1),
-});
-
 export const updateMapSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    doc: docSchema.optional(),
+    doc: z.unknown().optional(),
     starred: z.boolean().optional(),
     baseVersion: z.number().int().positive().optional(),
   })
@@ -50,4 +32,12 @@ export const updateMapSchema = z
       value.doc !== undefined ||
       value.starred !== undefined,
     { message: "No fields to update" },
+  )
+  .refine(
+    (value) =>
+      (value.doc === undefined && value.title === undefined) ||
+      value.baseVersion !== undefined,
+    { message: "baseVersion is required for document changes" },
   );
+
+export const importMapSchema = z.strictObject({ doc: z.unknown() });

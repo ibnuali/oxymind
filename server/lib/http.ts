@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import type { ZodType } from "zod";
 import type { AppContext } from "../env";
 
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500;
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 502 | 503 | 504;
 
 export class ApiError extends Error {
   readonly status: ApiStatus;
@@ -24,46 +24,64 @@ export class ApiError extends Error {
   }
 }
 
-const MAX_BODY_BYTES = 1_000_000;
+export const MAX_BODY_BYTES = 1_000_000;
 
 export async function parseBody<T>(
   context: Context<AppContext>,
   schema: ZodType<T>,
 ): Promise<T> {
+  const reader = context.req.raw.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (reader)
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_BODY_BYTES) {
+          await reader.cancel();
+          throw new ApiError(
+            413,
+            "PAYLOAD_TOO_LARGE",
+            "Request body exceeds 1,000,000 UTF-8 bytes",
+          );
+        }
+        chunks.push(value);
+      }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(400, "INVALID_BODY", "Request body could not be read");
+  } finally {
+    reader?.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   let text: string;
   try {
-    text = await context.req.text();
-  } catch {
-    throw new ApiError(400, "INVALID_BODY", "Request body could not be read");
-  }
-
-  if (text.length > MAX_BODY_BYTES) {
-    throw new ApiError(
-      413,
-      "PAYLOAD_TOO_LARGE",
-      "Request body must be under 1 MB",
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
+      bytes,
     );
+  } catch {
+    throw new ApiError(400, "INVALID_BODY", "Request body must use UTF-8");
   }
 
   let body: unknown;
   try {
     body = text.length === 0 ? {} : JSON.parse(text);
   } catch {
-    throw new ApiError(
-      400,
-      "INVALID_JSON",
-      "Request body must be valid JSON",
-    );
+    throw new ApiError(400, "INVALID_JSON", "Request body must be valid JSON");
   }
 
   const result = schema.safeParse(body);
   if (!result.success) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Invalid request body",
-      { issues: result.error.issues },
-    );
+    throw new ApiError(400, "VALIDATION_ERROR", "Invalid request body", {
+      issues: result.error.issues,
+    });
   }
 
   return result.data;
@@ -76,12 +94,13 @@ export function apiErrorResponse(
   if (error instanceof ApiError) {
     return context.json(
       {
+        ...(error.status === 409
+          ? { version: (error.details as { version?: number })?.version }
+          : {}),
         error: {
           code: error.code,
           message: error.message,
-          ...(error.details === undefined
-            ? {}
-            : { details: error.details }),
+          ...(error.details === undefined ? {} : { details: error.details }),
         },
       },
       error.status,

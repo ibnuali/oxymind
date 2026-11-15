@@ -11,23 +11,21 @@ export function BrandMark({ className }: BrandMarkProps) {
       className={className}
     >
       <path
-        d="M15.6 8.2C13.1 4.9 9.2 3.7 6.4 5.7 3.4 7.8 3.7 13 6.6 16.5c-2.9 3.5-3.2 8.7-.2 10.8 2.8 2 6.7.8 9.2-2.5"
-        fill="currentColor"
-        opacity="0.92"
-      />
-      <path
-        d="M16.4 8.2c2.5-3.3 6.4-4.5 9.2-2.5 3 2.1 2.7 7.3-.2 10.8 2.9 3.5 3.2 8.7.2 10.8-2.8 2-6.7.8-9.2-2.5"
-        fill="currentColor"
-        opacity="0.55"
-      />
-      <path
-        d="M16 7.2v20.2"
+        d="M23 7.5a11 11 0 1 0 0 17"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="3"
         strokeLinecap="round"
-        opacity="0.6"
       />
-      <circle cx="16" cy="16" r="2.6" fill="currentColor" opacity="0.95" />
+      <path
+        d="M12 16h4c4 0 3-8.5 7-8.5M16 16c4 0 3 8.5 7 8.5M16 16h11"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="16" r="3.2" fill="currentColor" />
+      <circle cx="23" cy="7.5" r="2.8" fill="currentColor" />
+      <circle cx="27" cy="16" r="2.8" fill="currentColor" />
+      <circle cx="23" cy="24.5" r="2.8" fill="currentColor" />
     </svg>
   );
 }

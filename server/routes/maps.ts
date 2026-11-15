@@ -1,6 +1,17 @@
+import { listMaps } from "../lib/mapListing";
+import { bulkMaps, bulkSchema, withMapTags } from "../lib/workspace";
+import { saveMapRevision } from "../lib/mapVersions";
+import { remapDocIds } from "../../shared/import";
+import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
+import {
+  assertMapImagesOwned,
+  cloneMapAssets,
+  attachmentStatement,
+  cleanupStagedKeys,
+} from "../lib/mapAssets";
+import { validateDoc } from "../../shared/validation";
 import { Hono } from "hono";
 import type { Doc } from "../../shared/doc";
-import { walk } from "../../shared/tree";
 import { createDocFromTemplate, type TemplateId } from "../../shared/templates";
 import type { AppContext } from "../env";
 import { all, first } from "../lib/db";
@@ -9,41 +20,13 @@ import { IMAGE_EXTENSIONS, matchesImageSignature } from "../lib/images";
 import { deleteMapObjects } from "../lib/storage";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
+import { insertMapStatement, toApiMap, type MapRow } from "../lib/maps";
 import {
-  insertMapStatement,
-  toApiMap,
-  toApiMapSummary,
-  type MapRow,
-} from "../lib/maps";
-import { createMapSchema, updateMapSchema } from "../lib/validate";
+  createMapSchema,
+  importMapSchema,
+  updateMapSchema,
+} from "../lib/validate";
 import { requireUser } from "../middleware/auth";
-
-type Filter = "recent" | "all" | "starred" | "shared" | "trash";
-type Sort = "recent" | "created" | "title";
-
-const FILTERS = new Set<Filter>(["recent", "all", "starred", "shared", "trash"]);
-const SORTS = new Set<Sort>(["recent", "created", "title"]);
-
-function normalizeFilter(value: string | undefined): Filter {
-  return value && FILTERS.has(value as Filter) ? (value as Filter) : "recent";
-}
-
-function normalizeSort(value: string | undefined): Sort {
-  return value && SORTS.has(value as Sort) ? (value as Sort) : "recent";
-}
-
-function orderClause(filter: Filter, sort: Sort): string {
-  if (filter === "trash" && sort === "recent") return "trashed_at DESC";
-  switch (sort) {
-    case "title":
-      return "title COLLATE NOCASE ASC";
-    case "created":
-      return "created_at DESC";
-    case "recent":
-    default:
-      return "COALESCE(last_opened_at, updated_at) DESC";
-  }
-}
 
 const maps = new Hono<AppContext>();
 
@@ -52,40 +35,27 @@ const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 maps.use("*", requireUser);
 
-maps.get("/", async (context) => {
-  const user = context.get("user");
-  const filter = normalizeFilter(context.req.query("filter"));
-  const sort = normalizeSort(context.req.query("sort"));
-  const query = (context.req.query("q") ?? "").trim().slice(0, 100);
-
-  const conditions = ["owner_id = ?"];
-  const bindings: unknown[] = [user.id];
-
-  if (filter === "trash") {
-    conditions.push("trashed_at IS NOT NULL");
-  } else {
-    conditions.push("trashed_at IS NULL");
-  }
-
-  if (filter === "starred") conditions.push("starred = 1");
-  if (filter === "shared") conditions.push("share_token IS NOT NULL");
-
-  if (query) {
-    conditions.push("title LIKE ? COLLATE NOCASE");
-    bindings.push(`%${query}%`);
-  }
-
-  const rows = await all<MapRow>(
-    context.env.DB,
-    `SELECT * FROM maps
-     WHERE ${conditions.join(" AND ")}
-     ORDER BY ${orderClause(filter, sort)}
-     LIMIT 200`,
-    ...bindings,
+maps.get("/", async (c) => {
+  const query = c.req.query();
+  return c.json(
+    await listMaps(c.env.DB, c.get("user").id, {
+      filter: (query.filter ??
+        "recent") as import("../../shared/workspace").MapFilter,
+      sort: (query.sort ??
+        "recent") as import("../../shared/workspace").MapSort,
+      q: query.q,
+      folderId: query.folderId,
+      tagIds: c.req.queries("tagId"),
+      cursor: query.cursor,
+      limit: query.limit === undefined ? undefined : Number(query.limit),
+    }),
   );
-
-  return context.json({ maps: rows.map(toApiMapSummary) });
 });
+maps.post("/bulk", async (c) =>
+  c.json(
+    await bulkMaps(c.env.DB, c.get("user").id, await parseBody(c, bulkSchema)),
+  ),
+);
 
 maps.post("/", async (context) => {
   const user = context.get("user");
@@ -113,7 +83,19 @@ maps.post("/", async (context) => {
     throw new ApiError(500, "MAP_CREATE_FAILED", "Map could not be created");
   }
 
-  return context.json({ map: toApiMap(row) }, 201);
+  return context.json(
+    { map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!) },
+    201,
+  );
+});
+
+maps.post("/import", async (context) => {
+  const data = await parseBody(context, importMapSchema);
+  const doc = requireValidDoc(data.doc);
+  return context.json(
+    await createMapFromDoc(context.env, context.get("user").id, doc),
+    201,
+  );
 });
 
 maps.get("/:id/thumbnail", async (context) => {
@@ -267,7 +249,9 @@ maps.get("/:id", async (context) => {
     .run();
 
   row.last_opened_at = now;
-  return context.json({ map: toApiMap(row) });
+  return context.json({
+    map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!),
+  });
 });
 
 maps.patch("/:id", async (context) => {
@@ -275,22 +259,25 @@ maps.patch("/:id", async (context) => {
   const id = context.req.param("id");
   const data = await parseBody(context, updateMapSchema);
 
-  if (data.doc && data.doc.id !== id) {
-    throw new ApiError(
-      400,
-      "INVALID_DOCUMENT",
-      "Document id must match the map id",
-    );
+  let validatedDoc: Doc | undefined;
+  if (data.doc !== undefined) {
+    const result = validateDoc(data.doc);
+    if (!result.ok)
+      throw new ApiError(
+        result.issues.some((i) => i.code === "DOCUMENT_TOO_LARGE") ? 413 : 400,
+        "INVALID_DOCUMENT",
+        "This map needs repair. Download JSON before making changes.",
+        { issues: result.issues },
+      );
+    if (result.doc.id !== id)
+      throw new ApiError(
+        400,
+        "INVALID_DOCUMENT",
+        "Document id must match the map id",
+      );
+    validatedDoc = result.doc;
   }
-
-  if (data.doc && JSON.stringify(data.doc).length > 900_000) {
-    throw new ApiError(
-      413,
-      "DOCUMENT_TOO_LARGE",
-      "Map documents must be under 900 KB",
-    );
-  }
-
+  const input = { ...data, doc: validatedDoc };
   const row = await first<MapRow>(
     context.env.DB,
     "SELECT * FROM maps WHERE id = ? AND owner_id = ?",
@@ -302,144 +289,44 @@ maps.patch("/:id", async (context) => {
     throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
   }
 
+  if (input.doc) await assertMapImagesOwned(context.env.DB, id, input.doc);
+
   const now = Date.now();
 
-  if (data.doc) {
-    const expectedVersion = data.baseVersion ?? row.version;
-
-    if (expectedVersion !== row.version) {
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: row.version },
-          },
-          version: row.version,
-          doc: JSON.parse(row.doc) as Doc,
-        },
-        409,
-      );
-    }
-
-    const title = (data.title ?? data.doc.title).slice(0, 200);
-    const starred =
-      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
-    const layout = data.doc.sheets[0]?.layout ?? row.layout;
-    const nextVersion = row.version + 1;
-
-    const result = await context.env.DB.prepare(
-      `UPDATE maps
-       SET title = ?, doc = ?, layout = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ?`,
-    )
-      .bind(
-        title,
-        JSON.stringify(data.doc),
-        layout,
-        starred,
-        now,
-        nextVersion,
-        id,
-        user.id,
-        row.version,
-      )
-      .run();
-
-    if ((result.meta.changes ?? 0) === 0) {
-      const latest = await first<{ version: number }>(
-        context.env.DB,
-        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
-        id,
-        user.id,
-      );
-
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: latest?.version ?? row.version },
-          },
-          version: latest?.version ?? row.version,
-        },
-        409,
-      );
-    }
-
-    return context.json({
-      version: nextVersion,
-      updatedAt: now,
-      title,
-      starred: starred === 1,
+  if (input.doc || input.title !== undefined) {
+    const doc = input.doc ?? (JSON.parse(row.doc) as Doc);
+    const next =
+      input.title === undefined
+        ? doc
+        : {
+            ...doc,
+            title: input.title,
+            sheets: doc.sheets.map((sheet, index) => ({
+              ...sheet,
+              title: index === 0 ? input.title! : sheet.title,
+            })),
+          };
+    const result = await saveMapRevision(context.env, {
+      ownerId: user.id,
+      mapId: id,
+      baseVersion: input.baseVersion!,
+      doc: next,
+      starred: input.starred,
+      reason: input.title !== undefined ? "rename" : "autosave",
+      now,
     });
+    const latest = await first<{ starred: number }>(
+      context.env.DB,
+      "SELECT starred FROM maps WHERE id=?",
+      id,
+    );
+    return context.json({ ...result, starred: latest?.starred === 1 });
   }
 
-  if (data.title !== undefined) {
-    const title = data.title.slice(0, 200);
-    const starred =
-      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
-    const doc = JSON.parse(row.doc) as Doc;
-    const renamed: Doc = {
-      ...doc,
-      title,
-      sheets: doc.sheets.map((sheet, index) => ({
-        ...sheet,
-        title: index === 0 ? title : sheet.title,
-      })),
-    };
-    const nextVersion = row.version + 1;
-
-    const result = await context.env.DB.prepare(
-      `UPDATE maps
-       SET title = ?, doc = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ?`,
-    )
-      .bind(
-        title,
-        JSON.stringify(renamed),
-        starred,
-        now,
-        nextVersion,
-        id,
-        user.id,
-        row.version,
-      )
-      .run();
-
-    if ((result.meta.changes ?? 0) === 0) {
-      const latest = await first<{ version: number }>(
-        context.env.DB,
-        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
-        id,
-        user.id,
-      );
-
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: latest?.version ?? row.version },
-          },
-          version: latest?.version ?? row.version,
-        },
-        409,
-      );
-    }
-
-    return context.json({
-      version: nextVersion,
-      updatedAt: now,
-      title,
-      starred: starred === 1,
-    });
-  }
-
-  const starred = data.starred ? 1 : 0;
+  const starred = input.starred ? 1 : 0;
   const result = await context.env.DB.prepare(
     `UPDATE maps SET starred = ?, updated_at = ?
-     WHERE id = ? AND owner_id = ?`,
+     WHERE id = ? AND owner_id = ? AND trashed_at IS NULL`,
   )
     .bind(starred, now, id, user.id)
     .run();
@@ -557,79 +444,33 @@ maps.post("/:id/duplicate", async (context) => {
 
   const now = Date.now();
   const newMapId = newId("map");
-  const doc = JSON.parse(row.doc) as Doc;
+  const doc = requireValidDoc(JSON.parse(row.doc));
   const title = `Copy of ${row.title}`.slice(0, 200);
-
-  const duplicate: Doc = {
-    ...doc,
-    id: newMapId,
-    title,
-    sheets: doc.sheets.map((sheet, index) => ({
-      ...sheet,
-      title: index === 0 ? title : sheet.title,
-    })),
-  };
-
-  const imageKeys = new Set<string>();
-  for (const sheet of duplicate.sheets) {
-    walk(sheet.root, (topic) => {
-      if (topic.image) imageKeys.add(topic.image.key);
-    });
-  }
-
-  const copiedKeys = new Map<string, string>();
-  const attachments: D1PreparedStatement[] = [];
+  const cloned = await cloneMapAssets(context.env, id, newMapId, doc);
   try {
-    for (const key of imageKeys) {
-      const attachment = await first<{ mime: string; size: number }>(
-        context.env.DB,
-        `SELECT a.mime, a.size FROM attachments a
-         JOIN maps m ON m.id = a.map_id
-         WHERE a.r2_key = ? AND m.owner_id = ?`,
-        key,
-        user.id,
-      );
-      const object = attachment ? await context.env.BUCKET.get(key) : null;
-      if (!attachment || !object) {
-        throw new ApiError(500, "IMAGE_COPY_FAILED", "An image could not be copied");
-      }
-      const extension = IMAGE_EXTENSIONS[attachment.mime];
-      if (!extension) {
-        throw new ApiError(500, "IMAGE_COPY_FAILED", "Unsupported image type");
-      }
-      const newKey = `maps/${newMapId}/${newId("image")}.${extension}`;
-      await context.env.BUCKET.put(newKey, object.body, {
-        httpMetadata: { contentType: attachment.mime },
-        customMetadata: { mapId: newMapId },
-      });
-      copiedKeys.set(key, newKey);
-      attachments.push(
-        context.env.DB.prepare(
-          `INSERT INTO attachments (id, map_id, r2_key, mime, size, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          newId("attachment"), newMapId, newKey,
-          attachment.mime, attachment.size, now,
-        ),
-      );
-    }
-    for (const sheet of duplicate.sheets) {
-      walk(sheet.root, (topic) => {
-        if (topic.image) topic.image.key = copiedKeys.get(topic.image.key)!;
-      });
-    }
+    const duplicate = remapDocIds(cloned.doc, newMapId, newId);
+    duplicate.title = title;
+    duplicate.sheets[0]!.title = title;
+    requireValidDoc(duplicate);
     await context.env.DB.batch([
       insertMapStatement(context.env.DB, {
-        id: newMapId, ownerId: user.id, doc: duplicate, now,
+        id: newMapId,
+        ownerId: user.id,
+        doc: duplicate,
+        now,
       }),
-      ...attachments,
+      context.env.DB.prepare(
+        `UPDATE maps SET folder_id=(SELECT f.id FROM maps s JOIN folders f ON f.id=s.folder_id AND f.owner_id=s.owner_id WHERE s.id=? AND s.owner_id=?) WHERE id=? AND owner_id=?`,
+      ).bind(id, user.id, newMapId, user.id),
+      context.env.DB.prepare(
+        `INSERT INTO map_tags(map_id,tag_id) SELECT ?,mt.tag_id FROM map_tags mt JOIN tags t ON t.id=mt.tag_id AND t.owner_id=? JOIN maps s ON s.id=mt.map_id AND s.owner_id=? WHERE mt.map_id=?`,
+      ).bind(newMapId, user.id, user.id, id),
+      ...cloned.attachments.map((a) =>
+        attachmentStatement(context.env.DB, newMapId, a),
+      ),
     ]);
   } catch (error) {
-    try {
-      await deleteMapObjects(context.env.BUCKET, newMapId);
-    } catch (cleanupError) {
-      console.error("Could not clean up failed duplicate", newMapId, cleanupError);
-    }
+    await cleanupStagedKeys(context.env.BUCKET, cloned.stagedKeys);
     throw error;
   }
 
@@ -648,7 +489,14 @@ maps.post("/:id/duplicate", async (context) => {
     );
   }
 
-  return context.json({ map: toApiMap(created) }, 201);
+  return context.json(
+    {
+      map: toApiMap(
+        (await withMapTags(context.env.DB, user.id, [created]))[0]!,
+      ),
+    },
+    201,
+  );
 });
 
 maps.delete("/:id", async (context) => {
