@@ -1,3 +1,6 @@
+import { remapDocIds } from "../../shared/import";
+import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
+import { assertMapImagesOwned, cloneMapAssets, attachmentStatement, cleanupStagedKeys } from "../lib/mapAssets";
 import { validateDoc } from "../../shared/validation";
 import { Hono } from "hono";
 import type { Doc } from "../../shared/doc";
@@ -15,7 +18,7 @@ import {
   toApiMapSummary,
   type MapRow,
 } from "../lib/maps";
-import { createMapSchema, updateMapSchema } from "../lib/validate";
+import { createMapSchema, importMapSchema, updateMapSchema } from "../lib/validate";
 import { requireUser } from "../middleware/auth";
 
 type Filter = "recent" | "all" | "starred" | "shared" | "trash";
@@ -114,6 +117,12 @@ maps.post("/", async (context) => {
   }
 
   return context.json({ map: toApiMap(row) }, 201);
+});
+
+maps.post("/import", async (context) => {
+  const data = await parseBody(context, importMapSchema);
+  const doc = requireValidDoc(data.doc);
+  return context.json(await createMapFromDoc(context.env, context.get("user").id, doc), 201);
 });
 
 maps.get("/:id/thumbnail", async (context) => {
@@ -294,6 +303,8 @@ maps.patch("/:id", async (context) => {
     throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
   }
 
+  if (input.doc) await assertMapImagesOwned(context.env.DB, id, input.doc);
+
   const now = Date.now();
 
   if (input.doc) {
@@ -323,7 +334,7 @@ maps.patch("/:id", async (context) => {
     const result = await context.env.DB.prepare(
       `UPDATE maps
        SET title = ?, doc = ?, layout = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ?`,
+       WHERE id = ? AND owner_id = ? AND version = ? AND trashed_at IS NULL`,
     )
       .bind(
         title,
@@ -385,7 +396,7 @@ maps.patch("/:id", async (context) => {
     const result = await context.env.DB.prepare(
       `UPDATE maps
        SET title = ?, doc = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ?`,
+       WHERE id = ? AND owner_id = ? AND version = ? AND trashed_at IS NULL`,
     )
       .bind(
         title,
@@ -549,25 +560,22 @@ maps.post("/:id/duplicate", async (context) => {
 
   const now = Date.now();
   const newMapId = newId("map");
-  const doc = JSON.parse(row.doc) as Doc;
+  const doc = requireValidDoc(JSON.parse(row.doc));
   const title = `Copy of ${row.title}`.slice(0, 200);
-
-  const duplicate: Doc = {
-    ...doc,
-    id: newMapId,
-    title,
-    sheets: doc.sheets.map((sheet, index) => ({
-      ...sheet,
-      title: index === 0 ? title : sheet.title,
-    })),
-  };
-
-  await insertMapStatement(context.env.DB, {
-    id: newMapId,
-    ownerId: user.id,
-    doc: duplicate,
-    now,
-  }).run();
+  const cloned = await cloneMapAssets(context.env, id, newMapId, doc);
+  try {
+    const duplicate = remapDocIds(cloned.doc, newMapId, newId);
+    duplicate.title = title;
+    duplicate.sheets[0]!.title = title;
+    requireValidDoc(duplicate);
+    await context.env.DB.batch([
+      insertMapStatement(context.env.DB, {id:newMapId, ownerId:user.id, doc:duplicate, now}),
+      ...cloned.attachments.map(a => attachmentStatement(context.env.DB, newMapId, a)),
+    ]);
+  } catch (error) {
+    await cleanupStagedKeys(context.env.BUCKET, cloned.stagedKeys);
+    throw error;
+  }
 
   const created = await first<MapRow>(
     context.env.DB,

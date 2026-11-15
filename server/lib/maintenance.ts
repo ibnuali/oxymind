@@ -59,8 +59,8 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
     do {
       const listed = await env.BUCKET.list({ prefix: "maps/", cursor });
       const orphans = listed.objects
-        .map((object) => object.key)
-        .filter((key) => !attachmentKeys.has(key));
+        .filter((object) => object.uploaded.getTime() <= now - DAY && !attachmentKeys.has(object.key))
+        .map((object) => object.key);
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);
@@ -85,8 +85,8 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
     do {
       const listed = await env.BUCKET.list({ prefix: "thumbs/", cursor });
       const orphans = listed.objects
-        .map((object) => object.key)
-        .filter((key) => !thumbnailKeys.has(key));
+        .filter((object) => object.uploaded.getTime() <= now - DAY && !thumbnailKeys.has(object.key))
+        .map((object) => object.key);
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);
