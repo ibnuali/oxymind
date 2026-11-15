@@ -1,3 +1,5 @@
+import folders from "./routes/folders";
+import tags from "./routes/tags";
 import versionRoutes from "./routes/versions";
 import { Hono } from "hono";
 import type { AppContext, AppEnv } from "./env";
@@ -9,6 +11,7 @@ import mapRoutes from "./routes/maps";
 import shareRoutes from "./routes/share";
 
 const app = new Hono<AppContext>();
+
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -55,6 +58,8 @@ app.get("/api/health", (context) =>
   context.json({ ok: true, service: "oxymind" }),
 );
 
+app.route("/api/folders", folders);
+app.route("/api/tags", tags);
 app.route("/api/auth", authRoutes);
 app.route("/api/maps", versionRoutes);
 app.route("/api/maps", mapRoutes);

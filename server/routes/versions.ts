@@ -1,3 +1,4 @@
+import { withMapTags } from "../lib/workspace";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppContext } from "../env";
@@ -81,7 +82,7 @@ routes.post("/:id/versions/:versionId/restore", async (c) => {
   // Return the exact revision committed by this restore, even if a later writer wins before this read.
   return c.json({
     map: toApiMap({
-      ...row,
+      ...(await withMapTags(c.env.DB, c.get("user").id, [row]))[0]!,
       doc: version.doc,
       title: result.title,
       version: result.version,
