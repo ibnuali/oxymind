@@ -18,7 +18,7 @@
     "test:phase7": "vitest run tests/shared/validation.test.ts tests/shared/import.test.ts tests/server/document-validation.test.ts tests/server/import.test.ts tests/server/map-assets.test.ts tests/server/import-smoke.test.ts tests/scripts/audit-cli.test.ts tests/web/importFlow.test.ts",
     "smoke:import": "vitest run tests/server/import-smoke.test.ts",
     "smoke:recovery": "vitest run tests/smoke/recovery-smoke.test.ts tests/web/autosave.test.ts tests/web/draftRepository.test.ts tests/web/recovery.test.ts tests/server/versions.test.ts tests/web/accountWriters.test.ts tests/web/thumbnail.test.ts tests/web/mapCache.test.ts",
-    "smoke:workspace": "vitest run tests/smoke/workspace-smoke.test.ts tests/server/workspace-metadata.test.ts tests/server/map-listing.test.ts tests/server/map-bulk.test.ts tests/web/workspace.test.ts"
+    "smoke:workspace": "vitest run tests/smoke/workspace-smoke.test.ts tests/server/workspace-metadata.test.ts tests/server/map-listing.test.ts tests/server/map-bulk.test.ts tests/web/workspace.test.ts tests/web/workspace-components.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -40,6 +40,8 @@
     "@effect/platform-bun": "4.1.4",
     "@effect/platform-node": "4.1.4",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.10",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -48,6 +50,7 @@
     "concurrently": "^10.0.7",
     "effect": "4.1.4",
     "fake-indexeddb": "^6.2.8",
+    "jsdom": "^31.0.1",
     "miniflare": "^4.20260730.0",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.5",

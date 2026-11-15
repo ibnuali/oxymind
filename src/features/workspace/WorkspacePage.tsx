@@ -219,13 +219,33 @@ export default function WorkspacePage() {
   const purgeMap = usePurgeMap();
 
   const maps = flattenMapPages(mapsQuery.data?.pages);
+  // Reconcile during render so every handler sees the same IDs as the cards.
+  // Loading/error data may be incomplete or retained from the last good result.
+  if (mapsQuery.isSuccess && !mapsQuery.isFetching) {
+    const visibleIds = new Set(maps.map((map) => map.id));
+    for (const id of selection.selected) {
+      if (!visibleIds.has(id)) selection.selected.delete(id);
+    }
+  }
+  const selectionBusy =
+    bulk.isPending ||
+    updateMap.isPending ||
+    trashMap.isPending ||
+    restoreMap.isPending ||
+    purgeMap.isPending ||
+    mapsQuery.isFetching ||
+    debouncedSearch !== search.trim();
+  const removeSelected = (ids: string[]) => {
+    for (const id of ids) selection.selected.delete(id);
+    refreshSelection();
+  };
   const applyBulk = (action: BulkAction, ids = [...selection.selected]) => {
+    if (selectionBusy || !ids.length) return;
     bulk.mutate(
       { ids, action },
       {
         onSuccess: () => {
-          selection.clear();
-          refreshSelection();
+          removeSelected(ids);
           setOrganizeTarget(null);
         },
         onError: reportError,
@@ -257,7 +277,10 @@ export default function WorkspacePage() {
     updateMap.mutate(
       { id: renameTarget.id, title, baseVersion: renameTarget.version },
       {
-        onSuccess: () => setRenameTarget(null),
+        onSuccess: () => {
+          removeSelected([renameTarget.id]);
+          setRenameTarget(null);
+        },
         onError: (error) => setRenameError(errorMessage(error)),
       },
     );
@@ -517,11 +540,7 @@ export default function WorkspacePage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={
-                      !maps.length ||
-                      bulk.isPending ||
-                      debouncedSearch !== search.trim()
-                    }
+                    disabled={!maps.length || selectionBusy}
                     onClick={() => {
                       selection.selectLoaded(maps.map((m) => m.id));
                       refreshSelection();
@@ -548,7 +567,7 @@ export default function WorkspacePage() {
                   <BulkActionBar
                     count={selection.selected.size}
                     trash={view.filter === "trash"}
-                    pending={bulk.isPending}
+                    pending={selectionBusy}
                     folders={folders.data ?? []}
                     tags={tags.data ?? []}
                     onAction={(action) => applyBulk(action)}
@@ -696,8 +715,7 @@ export default function WorkspacePage() {
                         map={map}
                         selected={selection.selected.has(map.id)}
                         selectionDisabled={
-                          bulk.isPending ||
-                          debouncedSearch !== search.trim() ||
+                          selectionBusy ||
                           (!selection.selected.has(map.id) &&
                             selection.selected.size >= 50)
                         }
@@ -718,16 +736,21 @@ export default function WorkspacePage() {
                         onStar={() =>
                           updateMap.mutate(
                             { id: map.id, starred: !map.starred },
-                            { onError: reportError },
+                            {
+                              onSuccess: () => removeSelected([map.id]),
+                              onError: reportError,
+                            },
                           )
                         }
                         onTrash={() =>
                           trashMap.mutate(map.id, {
+                            onSuccess: () => removeSelected([map.id]),
                             onError: reportError,
                           })
                         }
                         onRestore={() =>
                           restoreMap.mutate(map.id, {
+                            onSuccess: () => removeSelected([map.id]),
                             onError: reportError,
                           })
                         }
@@ -785,7 +808,7 @@ export default function WorkspacePage() {
           <BulkActionBar
             count={1}
             trash={false}
-            pending={bulk.isPending}
+            pending={selectionBusy}
             folders={folders.data ?? []}
             tags={tags.data ?? []}
             onClear={() => setOrganizeTarget(null)}
@@ -858,7 +881,10 @@ export default function WorkspacePage() {
               onClick={() => {
                 if (!purgeTarget) return;
                 purgeMap.mutate(purgeTarget.id, {
-                  onSuccess: () => setPurgeTarget(null),
+                  onSuccess: () => {
+                    removeSelected([purgeTarget.id]);
+                    setPurgeTarget(null);
+                  },
                   onError: (error) => {
                     setPurgeTarget(null);
                     reportError(error);
