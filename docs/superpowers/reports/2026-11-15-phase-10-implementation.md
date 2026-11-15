@@ -27,3 +27,59 @@ Infrastructure is off by default and in production; only explicitly configured `
 Red: 9 route/usage behavior failures against placeholders, followed by green 12 tests in real Miniflare D1/R2. Added regression: repeated active request identity previously incremented counters despite rejection (RED 1 failed / 6 passed); `changes()=1` ties each increment to successful previous reservation step, GREEN. Real harness checks empty/populated forward upgrade preserving maps/R2, user/global concurrent last slot, exact lease expiry, matching late release, UTC midnight, 20/21 and 200/201 boundaries, maintenance, counted invalid/provider/timeout failures, no-write inference, and simultaneous route calls. Test harness corrections: existing trash API uses DELETE map, and Hono error callback reverses the utility's arguments.
 
 Task10.2 verification: `bun run test -- tests/server`: 98 tests / 16 files passed. `bun run typecheck` and `bun run build` passed (existing >500 kB chunk advisory). Quota replay regression included. No production/config activation performed.
+
+## Task 10.3
+
+Implemented `/ai` prompt → plain-text preview → Create map → explicit confirmation. Reuses normal phase7 import and phase9 infinite map-list invalidation. Editor AI panel shows the exact text/children context and byte count before inference, with prompt and preview, Apply/Cancel. Selected subtree fingerprint includes local identity/structure and fields; proposal carries its scope identity. Changing map/sheet/selection/subtree or unmount cancels and discards old responses; changes outside the subtree remain. Apply rechecks identity, strict proposal and full candidate document before one store transaction, with full UUID topic IDs. Existing children append unchanged, one Undo restores exact document. Existing autosave/drafts/history continue unchanged. Output is React text, never HTML.
+
+Ruling: reuse existing `useImportMap` in `src/lib/queries.ts` without adding a second AI creation hook — it already seeds map detail and invalidates all phase9 infinite list variants; mounted test checks these observable cache effects — cost if wrong: stale list/detail until refreshed (covered by regression).
+
+Ruling: fingerprint the entire local source Topic including IDs and fields — stricter than text-only, detecting identity/structure/annotation edits while sending only projected text/children — tradeoff: editing a note/style in the selected subtree requires regeneration. Unrelated branches do not invalidate.
+
+Ruling: restrict infrastructure activation to explicitly configured `ai_evaluation` stage, retaining production off even if generic AI env flags are accidentally set — implements separate live-release approval; cost: production activation needs a later reviewed infrastructure change. No infrastructure operation was executed.
+
+Red: callable UI/application placeholders failed 14 / passed 4 of 18 initial regressions; implemented behavior passed all 18. Byte fixture was corrected to an exactly-900,000-byte valid document before testing appended overflow. Added mounted regressions for new request vs cancelled late request, post-preview target edits, unrelated edits, unmount abort, offline failure, context too large, expand double-submit/cancel, Escape confirmation/back-to-preview, create double-click/error and plain-text output rendering. Cancellation allowance refresh failed RED (1/23) before fix; now refetches status only, never inference. Stale guard was temporarily removed: all four stale edit/delete/sheet/map tests failed; restored guard passes. Final UI regressions: 26. Existing-child append, exact undo, topic/depth/byte limits and no inference writes are covered.
+
+Local fake-provider smoke executes generate → no map writes → explicit import → reload/share/Markdown + JSON serialization → expand proposal → single Apply → offline IndexedDB draft → reconnect save → checkpoint → Undo/save/reload → checkpoint restore. Uses real Miniflare D1/R2 and production store/save controller. R2 retained object verified. Corrected smoke to use existing share API's `token` field. Quota/timeout/provider/privacy tests run alongside it. No browser automation was used.
+
+## Scope checklist
+
+- [x] Strict shared contracts, bounded parsing, recursive context projection, validated schema-v1 Doc conversion, typed single adapter and no tools/fallback.
+- [x] Authenticated endpoints; owner/active map/sheet/topic/context guards; no inference writes; safe controlled errors.
+- [x] Atomic D1 quotas, active lease/expiry/matching release; failures/timeouts counted; UTC boundaries; maintenance; empty/populated upgrade.
+- [x] AI off default/production; SDK-compatible opt-in binding; no live/paid calls.
+- [x] Generate preview/create confirmation; mounted duplicate/cancel/late/error/disabled tests and phase9 cache contract.
+- [x] Expand explicit validated candidate application; stale-target guards; append, unrelated branches, one Undo; existing persistence/recovery/history.
+- [x] Runnable `smoke:ai`, inherited import/recovery/workspace smokes, full tests/typecheck/build.
+- [ ] Actual browser/mobile/keyboard visual smoke (not run; DOM Escape/handlers are not browser smoke).
+- [ ] PENDING LIVE RELEASE: approved model/account configuration/cost gate, 10 Indonesian + 10 English prompts, quality/relevance/latency/valid-output rate and live failure/privacy/quota/recovery validation.
+- [ ] Parent-managed single independent review (not replaced by author self-review).
+
+## Deferred / operational limitations
+
+Inherited phase7 remap-byte preview Minor remains deferred and untouched. Existing build >500 kB chunk advisory remains. Cancel/timeout cannot guarantee upstream cancellation or prevent provider billing. Quotas cap attempts, not currency; global allowance can be exhausted by other users. UI recovery from transient status-load error requires reopening the view. An import request that loses its response may have created the map; check workspace before retrying (existing import semantics). No deployment, migration against production data, push, PR or main merge performed.
+
+## Final local verification
+
+All commands exit 0 on the implemented tree (2026-11-16 session; runner timezone shows UTC):
+
+| Command | Result |
+| --- | --- |
+| `bun run test` | 280 tests / 43 files passed |
+| `bun run typecheck` | Web, server, Alchemy passed |
+| `bun run build` | Passed; existing >500 kB chunk advisory |
+| `bun run smoke:ai` | 63 tests / 6 files passed; fake provider only, real D1/R2 and mounted DOM |
+| `bun run smoke:import` | 6 tests / 1 file passed |
+| `bun run smoke:recovery` | 43 tests / 8 files passed |
+| `bun run smoke:workspace` | 32 tests / 7 files passed |
+| `git diff --check` | Passed |
+
+Final additional regressions accept exact 100-topic / depth8 / maximum text/title boundaries, reject a deeply hostile context without logs/reservation, and verify output strings cannot create HTML elements. Inherited gates ran on the implemented tree; only extra tests/report edits followed. Final full suite includes every added regression. No actual browser/mobile/keyboard smoke and no live AI quality/account validation is claimed.
+
+Focused implementation commits:
+
+1. `2f94d2a` — `feat: define validated AI map proposals` (Task10.1).
+2. `b389839` — `feat: expose quota-limited AI proposals` (Task10.2).
+3. `feat: preview and apply AI mind map suggestions` — Task10.3, runnable smoke, documentation and final formatting/boundary checks (final HEAD supplied in handoff).
+
+Branch kept as-is per instruction. Parent performs one fresh-context independent review; no author self-review was substituted. All implementation code authored in this session; no agents spawned. The plan scratch ledger remains git-ignored for parent handoff until review finishes.

@@ -1,3 +1,4 @@
+import AiPage from "@/features/ai/AiPage";
 import { OrganizationDialog } from "./OrganizationDialog";
 import { BulkActionBar } from "./BulkActionBar";
 import {
@@ -585,23 +586,7 @@ export default function WorkspacePage() {
                 pending={createMap.isPending}
               />
             ) : view.mode === "soon" ? (
-              <div className="animate-oxy-fade rounded-2xl border border-dashed border-dash-border bg-dash-panel/40 px-6 py-16">
-                <div className="mx-auto flex max-w-md flex-col items-center text-center">
-                  <span className="mb-5 flex size-14 items-center justify-center rounded-2xl border border-dash-border bg-dash-card/80 text-brand">
-                    <Sparkles className="size-6" />
-                  </span>
-                  <h2 className="text-[17px] font-semibold tracking-tight">
-                    Oxymind AI is on the way
-                  </h2>
-                  <p className="mt-2 text-[13px] leading-relaxed text-dash-muted">
-                    Soon you will be able to turn a prompt into a structured
-                    map. For now, start from a template or a blank canvas.
-                  </p>
-                  <Button className="mt-6" onClick={() => navigate("/")}>
-                    Back to Recents
-                  </Button>
-                </div>
-              </div>
+              <AiPage />
             ) : (
               <>
                 <div className="mb-4 flex items-center justify-between">

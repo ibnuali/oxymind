@@ -1,6 +1,6 @@
 # Phase 10 — AI Mind Mapping Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Execution method has not been selected.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Execution method: inline executing-plans, Sol 6.1 medium; parent manages the single final independent review.
 
 **Goal:** Membuat map dan mengembangkan cabang dari prompt melalui proposal yang ditinjau pengguna dan dapat di-undo.
 **Architecture:** Hono memanggil satu adapter Workers AI dan mengembalikan struktur tervalidasi. Pembuatan map dan penerapan cabang tetap memakai jalur editor/persistence fase 7–8; inference tidak pernah menulis map langsung.
@@ -41,17 +41,17 @@
 - `parseAiProposal(raw:unknown,mode:AiRequest["mode"]):AiProposal` throws `INVALID_AI_OUTPUT`; normalisasi provider envelope hanya di adapter, bukan tolerant repair JSON generik.
 - `proposalToDoc(proposal:Extract<AiProposal,{mode:"generate"}>,makeId:(kind:string)=>string):Doc` di `shared/ai.ts` memberi theme/layout default dari `createDoc` dan validator fase 7; dapat dipakai server maupun browser.
 
-- [ ] Tulis tes output valid Bahasa Indonesia/Inggris, malformed JSON, extra fields, 101 nodes, depth9, empty children expand, missing text, huge response, refusal/truncated output. Assertions:
+- [x] Tulis tes output valid Bahasa Indonesia/Inggris, malformed JSON, extra fields, 101 nodes, depth9, empty children expand, missing text, huge response, refusal/truncated output. Assertions:
   ```ts
   expect(() => parseAiProposal(withImageKey, "generate")).toThrow();
   expect(validateDoc(proposalToDoc(validProposal, makeId)).ok).toBe(true);
   expect(() => parseAiProposal(nodes101, "expand")).toThrow();
   ```
   Uji serialization context tidak mengandung note/link/image dan tidak menggunakan isi prompt sebagai system instructions.
-- [ ] Jalankan `bun run test -- tests/server/ai-proposal.test.ts tests/server/ai-provider.test.ts`; harapkan FAIL.
-- [ ] Implementasi adapter `env.AI.run()` dengan non-streaming structured output dan output-token cap yang cocok dengan model yang dipilih. Batasi decoding output **100_000 byte** sebelum parse; output hanya subtree plain text. AbortSignal menghentikan penantian dan mengabaikan late response jika binding tidak mendukung cancellation upstream.
-- [ ] Buat konfigurasi model typed/allowlisted berdasarkan model yang telah diverifikasi saat implementasi; periksa docs resmi JSON mode dan SDK lokal, jangan menyalin contoh model sebagai keputusan produksi. Local/unit test memakai fake provider, tidak memanggil inference berbayar.
-- [ ] Jalankan tes dan typecheck; harapkan PASS. Commit `feat: define validated AI map proposals`.
+- [x] Jalankan `bun run test -- tests/server/ai-proposal.test.ts tests/server/ai-provider.test.ts`; harapkan FAIL.
+- [x] Implementasi adapter `env.AI.run()` dengan non-streaming structured output dan output-token cap yang cocok dengan model yang dipilih. Batasi decoding output **100_000 byte** sebelum parse; output hanya subtree plain text. AbortSignal menghentikan penantian dan mengabaikan late response jika binding tidak mendukung cancellation upstream.
+- [x] Buat konfigurasi model typed/allowlisted berdasarkan model yang telah diverifikasi saat implementasi; periksa docs resmi JSON mode dan SDK lokal, jangan menyalin contoh model sebagai keputusan produksi. Local/unit test memakai fake provider, tidak memanggil inference berbayar.
+- [x] Jalankan tes dan typecheck; harapkan PASS. Commit `feat: define validated AI map proposals`.
 
 ## Task 10.2 — Endpoint AI, quota atomik, dan konfigurasi
 
@@ -65,13 +65,13 @@
 - `reserveAiAttempt(db:D1Database,userId:string,requestId:string,now:number):Promise<{remainingToday:number}>`; `releaseAiAttempt(db,userId,requestId):Promise<void>` hanya melepas lease request yang cocok, tidak mengurangi usage.
 - `AppEnv`: `AI?:Ai`, `AI_ENABLED?:string`, `AI_MODEL?:string`; infrastructure hanya mengikat `Cloudflare.Workers.AI()` untuk stage AI yang dikonfigurasi. Tidak ada token provider di bundle frontend.
 
-- [ ] Tulis failing integration tests untuk unauthorized/disabled sebelum reservation, map owner mismatch, invalid context, batas UTC, ke20/21 user dan ke200/201 global, concurrent reservation, lease expiry/late release, timeout/provider malformed. Uji response/log tidak mengandung prompt atau raw provider body.
-- [ ] Jalankan `bun run test -- tests/server/ai-routes.test.ts tests/server/ai-usage.test.ts`; harapkan FAIL.
-- [ ] Implementasi validasi request dan ownership sebelum reserve; expand memeriksa map/sheet/topic masih ada di server, menerima subtree lokal plain text sebagai konteks tak tepercaya (boleh belum tersimpan), tidak mengambil data tambahan. Callback provider dipisahkan sehingga tes dapat menginjeksi stub.
-- [ ] Implementasi reservasi dalam satu transaksi D1: semua batas dan lease dievaluasi sebelum counter user/global bertambah. Pakai request_id lease sebagai guard seluruh increment; jangan independent read-then-increment. Race satu slot tersisa harus menghasilkan tepat satu keberhasilan. Daily cleanup counter >30 hari dan expired lease.
-- [ ] Implementasi deadline30s dan finally release, tanpa retry inference otomatis. Jika timeout, job provider mungkin masih berjalan; abaikan hasil. Client cancel tidak mengembalikan quota. Log metadata saja; quota bukan batas rupiah/dolar.
-- [ ] Konfigurasikan stage lokal off/default, test mock aktif, produksi off sampai model/account diputuskan. Verifikasi `alchemy.run.ts` memakai API binding SDK terpasang; tidak upgrade versi beta untuk fitur ini.
-- [ ] Jalankan seluruh tes server, typecheck, build; harapkan PASS. Commit `feat: expose quota-limited AI proposals`.
+- [x] Tulis failing integration tests untuk unauthorized/disabled sebelum reservation, map owner mismatch, invalid context, batas UTC, ke20/21 user dan ke200/201 global, concurrent reservation, lease expiry/late release, timeout/provider malformed. Uji response/log tidak mengandung prompt atau raw provider body.
+- [x] Jalankan `bun run test -- tests/server/ai-routes.test.ts tests/server/ai-usage.test.ts`; harapkan FAIL.
+- [x] Implementasi validasi request dan ownership sebelum reserve; expand memeriksa map/sheet/topic masih ada di server, menerima subtree lokal plain text sebagai konteks tak tepercaya (boleh belum tersimpan), tidak mengambil data tambahan. Callback provider dipisahkan sehingga tes dapat menginjeksi stub.
+- [x] Implementasi reservasi dalam satu transaksi D1: semua batas dan lease dievaluasi sebelum counter user/global bertambah. Pakai request_id lease sebagai guard seluruh increment; jangan independent read-then-increment. Race satu slot tersisa harus menghasilkan tepat satu keberhasilan. Daily cleanup counter >30 hari dan expired lease.
+- [x] Implementasi deadline30s dan finally release, tanpa retry inference otomatis. Jika timeout, job provider mungkin masih berjalan; abaikan hasil. Client cancel tidak mengembalikan quota. Log metadata saja; quota bukan batas rupiah/dolar.
+- [x] Konfigurasikan stage lokal off/default, test mock aktif, produksi off sampai model/account diputuskan. Verifikasi `alchemy.run.ts` memakai API binding SDK terpasang; tidak upgrade versi beta untuk fitur ini.
+- [x] Jalankan seluruh tes server, typecheck, build; harapkan PASS. Commit `feat: expose quota-limited AI proposals`.
 
 ## Task 10.3 — Generate/expand UI dan gate rilis live
 
@@ -81,7 +81,7 @@
 - `ExpansionTarget={mapId:string;sheetId:string;topicId:string;fingerprint:string}`; fingerprint deterministik dari text+children subtree saat request (termasuk identitas/struktur untuk mendeteksi perubahan), disimpan lokal, tidak dikirim ke provider.
 - `applyExpansion(store:EditorStoreApi,target:ExpansionTarget,proposal:Extract<AiProposal,{mode:"expand"}>): {ok:true}|{ok:false;reason:"STALE_TARGET"|"INVALID_DOCUMENT"}`; buat ID baru dan validasi kandidat sebelum satu `store.apply()`.
 
-- [ ] Tulis tests: preview tidak memutasi doc; cancel tidak membuat map; create memakai import API hanya setelah konfirmasi; expand menambah anak lama, satu undo mengembalikan doc persis; stale/deleted target ditolak, perubahan cabang lain dipertahankan, limit5000/depth64/byte tidak diterobos. Assertions:
+- [x] Tulis tests: preview tidak memutasi doc; cancel tidak membuat map; create memakai import API hanya setelah konfirmasi; expand menambah anak lama, satu undo mengembalikan doc persis; stale/deleted target ditolak, perubahan cabang lain dipertahankan, limit5000/depth64/byte tidak diterobos. Assertions:
   ```ts
   expect(store.getState().doc).toEqual(beforePreview);
   expect(applyExpansion(store, staleTarget, proposal)).toEqual({ok:false,reason:"STALE_TARGET"});
@@ -89,13 +89,15 @@
   expect(store.getState().doc).toEqual(beforeApply);
   ```
   Uji dua submit, cancel response race, berpindah map/sheet, 429 dan disabled/error states.
-- [ ] Jalankan `bun run test -- tests/web/ai.test.ts`; harapkan FAIL.
-- [ ] Ganti placeholder `/ai` dengan prompt + Generate + preview + Create map. Pembuatan map memakai `proposalToDoc` dari `shared/ai.ts`; endpoint import fase 7 menetapkan identitas final. Cache list memakai pola fase 9.
-- [ ] Tambahkan panel expand: selected topic context summary, prompt, preview plain text, Apply/Cancel. Capture request identity + target fingerprint, abort/ignore saat unmount/target context berganti; apply harus menolak jika active map/sheet berbeda. Satu transaksi store masuk autosave/recovery/history normal. Jangan render raw HTML dari output.
+- [x] Jalankan `bun run test -- tests/web/ai.test.ts`; harapkan FAIL.
+- [x] Ganti placeholder `/ai` dengan prompt + Generate + preview + Create map. Pembuatan map memakai `proposalToDoc` dari `shared/ai.ts`; endpoint import fase 7 menetapkan identitas final. Cache list memakai pola fase 9.
+- [x] Tambahkan panel expand: selected topic context summary, prompt, preview plain text, Apply/Cancel. Capture request identity + target fingerprint, abort/ignore saat unmount/target context berganti; apply harus menolak jika active map/sheet berbeda. Satu transaksi store masuk autosave/recovery/history normal. Jangan render raw HTML dari output.
 - [ ] Jalankan `bun run test`, `bun run typecheck`, `bun run build`; harapkan exit 0. Smoke dengan fake provider: generate/create/reload/share/export, expand/undo/reload, offline/429/timeout, keyboard/mobile.
 - [ ] Sebelum live: pilih dan catat model AI yang mendukung kontrak dan output token cap, evaluasi minimal 10 prompt Indonesia + 10 Inggris untuk struktur relevan/valid; satu malformed/failure tidak boleh mengubah map. Verifikasi quota, log privacy, account configuration, dan restore checkpoint. Catat model, tanggal, latency, valid-output rate serta hasil quality review; jangan menyatakan fase live selesai hanya karena mock lulus.
-- [ ] Dokumentasikan batas, konfigurasi, usage, dan cara mematikan `AI_ENABLED`; commit `feat: preview and apply AI mind map suggestions`.
+- [x] Dokumentasikan batas, konfigurasi, usage, dan cara mematikan `AI_ENABLED`; commit `feat: preview and apply AI mind map suggestions`.
 
 ## Definition of done
 
 Generate/expand berjalan melalui proposal tervalidasi dan konfirmasi pengguna, dapat dipulihkan/undo, quota race-safe, dan seluruh gate lulus. Kode dapat digabung dalam keadaan AI off; aktivasi live merupakan gate terpisah yang menunggu model/config dan smoke aktual. Planning ini tidak melakukan deploy atau live inference.
+
+Implementation evidence: [Phase10 report](../reports/2026-11-15-phase-10-implementation.md). All local gates passed; the mixed smoke checkbox remains open for actual browser/mobile/keyboard validation. Live-release and parent independent review gates remain pending. No live/paid inference or production enablement.

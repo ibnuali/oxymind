@@ -121,6 +121,11 @@ function metadataApi<T>(kind: "folders" | "tags") {
   };
 }
 export const api = {
+  ai: {
+    status: () => request<import("@shared/ai").AiStatus>("/api/ai/status"),
+    propose: (input: import("@shared/ai").AiRequest, signal?: AbortSignal) =>
+      request<import("@shared/ai").AiResult>("/api/ai/proposals", {method: "POST", body: JSON.stringify(input), signal}),
+  },
   folders: metadataApi<Folder>("folders"),
   tags: metadataApi<Tag>("tags"),
   auth: {
