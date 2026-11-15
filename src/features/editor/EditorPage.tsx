@@ -1,4 +1,5 @@
 import { TopicMoveControls } from "./mobile/TopicMoveControls";
+import { isModalOverlayActive } from "@/components/ui/overlay";
 import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import { MobileEditorToolbar } from "./mobile/MobileEditorToolbar";
 import { RecoveryDialog } from "./recovery/RecoveryDialog";
@@ -94,17 +95,6 @@ function EditorSession({ map }: { map: MapDetail }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [thumbnailEpoch, setThumbnailEpoch] = useState(0);
   const { show: showToast } = useToast();
-  const didMountRef = useRef(false);
-
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-
-    const frame = requestAnimationFrame(() => canvasRef.current?.fit());
-    return () => cancelAnimationFrame(frame);
-  }, [panel]);
 
   const autosave = useAutosave({
     store,
@@ -117,7 +107,7 @@ function EditorSession({ map }: { map: MapDetail }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "?") return;
+      if (event.isComposing || isModalOverlayActive() || event.key !== "?") return;
 
       const target = event.target as HTMLElement | null;
       if (
@@ -576,6 +566,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         outlinerOpen={panel === "outliner"}
         onSelectSheet={(id) => {if(!store.getState().editingId)store.getState().setActiveSheet(id);}}
         onAddSheet={() => {
+          if(store.getState().editingId)return;
           addSheet(store);
           setPanel(null);
         }}

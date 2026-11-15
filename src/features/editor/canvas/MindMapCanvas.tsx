@@ -18,7 +18,6 @@ import { useEditorStore, useEditorStoreApi } from "../EditorStoreProvider";
 import {
   addChild,
   addSibling,
-  commitEdit,
   dropTopic,
   toggleCollapsed,
 } from "../actions";
@@ -26,7 +25,7 @@ import { attachEditorKeymap } from "../keymap";
 import { DropIndicator } from "./DropIndicator";
 import { EdgeLayer } from "./EdgeLayer";
 import { findDropTarget, type DropTarget } from "./hitTest";
-import { InlineEditor } from "./InlineEditor";
+import { TopicEditingSession } from "../mobile/TopicEditingSession";
 import { NodeLayer } from "./NodeLayer";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { useTopicSizes } from "./measure";
@@ -685,18 +684,8 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             />
           ) : null}
           {!readOnly && editorNode && editingId ? (
-            <InlineEditor
-              key={editingId}
-              node={editorNode}
-              theme={theme}
-              onCommit={(text) => commitEdit(store, editingId, text)}
-              onCancel={() => store.getState().endEdit()}
-              onCommitAndAddChild={(text) => {
-                commitEdit(store, editingId, text);
-                const childId = addChild(store, editingId);
-                if (childId) store.getState().beginEdit(childId);
-              }}
-            />
+            <TopicEditingSession key={`${sheet.id}:${editingId}`} store={store} sheetId={sheet.id} node={editorNode} theme={theme}/>
+
           ) : null}
         </div>
       </div>

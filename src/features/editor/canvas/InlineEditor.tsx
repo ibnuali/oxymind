@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -28,30 +27,8 @@ export function InlineEditor({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const valueRef = useRef(value);
   const committedRef = useRef(false);
-  const mountedRef = useRef(false);
-  const callbacksRef = useRef({ onCommit, onCancel, onCommitAndAddChild });
-
   valueRef.current = value;
-
-  useEffect(() => {
-    callbacksRef.current = { onCommit, onCancel, onCommitAndAddChild };
-  });
-
-  useEffect(() => {
-    mountedRef.current = true;
-
-    return () => {
-      mountedRef.current = false;
-
-      // React StrictMode replays effects in development. Defer the commit so a
-      // replay (which sets mountedRef back to true) does not end editing.
-      queueMicrotask(() => {
-        if (mountedRef.current || committedRef.current) return;
-        committedRef.current = true;
-        callbacksRef.current.onCommit(valueRef.current);
-      });
-    };
-  }, []);
+  const composingRef=useRef(false);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -166,9 +143,12 @@ export function InlineEditor({
         spellCheck={false}
         style={textStyle}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={commit}
+        onBlur={()=>{if(!composingRef.current)commit();}}
+        onCompositionStart={()=>{composingRef.current=true;}}
+        onCompositionEnd={()=>{composingRef.current=false;}}
         onKeyDown={(event) => {
           event.stopPropagation();
+          if(event.nativeEvent.isComposing || composingRef.current || event.keyCode===229)return;
 
           if (event.key === "Escape") {
             event.preventDefault();
