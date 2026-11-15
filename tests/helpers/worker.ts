@@ -18,15 +18,15 @@ export async function worker() {
     SESSION_SECRET: "local-test",
   } as unknown as AppEnv;
   for (const file of ["0001_init.sql", "0002_map_versions.sql"]) {
-  const migration = await readFile(
-    new URL(`../../migrations/${file}`, import.meta.url),
-    "utf8",
-  );
-  for (const sql of migration
-    .split(";")
-    .map((x) => x.trim())
-    .filter(Boolean))
-    await env.DB.prepare(sql).run();
+    const migration = await readFile(
+      new URL(`../../migrations/${file}`, import.meta.url),
+      "utf8",
+    );
+    for (const sql of migration
+      .split(";")
+      .map((x) => x.trim())
+      .filter(Boolean))
+      await env.DB.prepare(sql).run();
   }
   for (const id of ["alice", "bob"]) {
     await env.DB.prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?)")

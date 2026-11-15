@@ -102,7 +102,8 @@ it("does not rewrite an invalid legacy document through rename", async () => {
     .bind(JSON.stringify(map.doc), map.id)
     .run();
   const response = await w.request(`/maps/${map.id}`, "PATCH", {
-    title: "Rename", baseVersion: 1,
+    title: "Rename",
+    baseVersion: 1,
   });
   expect(response.status).toBe(400);
   expect(((await response.json()) as any).error.code).toBe("INVALID_DOCUMENT");

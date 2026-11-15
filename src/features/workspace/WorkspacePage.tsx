@@ -210,7 +210,7 @@ export default function WorkspacePage() {
 
     setRenameError(null);
     updateMap.mutate(
-      { id: renameTarget.id, title },
+      { id: renameTarget.id, title, baseVersion: renameTarget.version },
       {
         onSuccess: () => setRenameTarget(null),
         onError: (error) => setRenameError(errorMessage(error)),

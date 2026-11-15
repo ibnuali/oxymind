@@ -18,7 +18,9 @@ it("runs read-only by default on real local persisted D1/R2; requires explicit r
       r2Persist: join(state, "r2"),
     });
     const db = await mf.getD1Database("DB");
-    const migration = await readFile("migrations/0001_init.sql", "utf8");
+    const migration =
+      (await readFile("migrations/0001_init.sql", "utf8")) +
+      (await readFile("migrations/0002_map_versions.sql", "utf8"));
     for (const sql of migration
       .split(";")
       .map((s) => s.trim())

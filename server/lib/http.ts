@@ -94,7 +94,9 @@ export function apiErrorResponse(
   if (error instanceof ApiError) {
     return context.json(
       {
-        ...(error.status===409 ? {version:(error.details as {version?:number})?.version}:{}),
+        ...(error.status === 409
+          ? { version: (error.details as { version?: number })?.version }
+          : {}),
         error: {
           code: error.code,
           message: error.message,

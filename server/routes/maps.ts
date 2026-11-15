@@ -1,4 +1,4 @@
-import { saveMapRevision } from '../lib/mapVersions';
+import { saveMapRevision } from "../lib/mapVersions";
 import { remapDocIds } from "../../shared/import";
 import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
 import {
@@ -338,11 +338,33 @@ maps.patch("/:id", async (context) => {
   const now = Date.now();
 
   if (input.doc || input.title !== undefined) {
-    const doc = input.doc ?? JSON.parse(row.doc) as Doc;
-    const next = input.title === undefined ? doc : {...doc,title:input.title,sheets:doc.sheets.map((sheet,index)=>({...sheet,title:index===0?input.title!:sheet.title}))};
-    const result=await saveMapRevision(context.env,{ownerId:user.id,mapId:id,baseVersion:input.baseVersion!,doc:next,starred:input.starred,reason:input.title!==undefined?'rename':'autosave',now});
-    const latest=await first<{starred:number}>(context.env.DB,'SELECT starred FROM maps WHERE id=?',id);
-    return context.json({...result,starred:latest?.starred===1});
+    const doc = input.doc ?? (JSON.parse(row.doc) as Doc);
+    const next =
+      input.title === undefined
+        ? doc
+        : {
+            ...doc,
+            title: input.title,
+            sheets: doc.sheets.map((sheet, index) => ({
+              ...sheet,
+              title: index === 0 ? input.title! : sheet.title,
+            })),
+          };
+    const result = await saveMapRevision(context.env, {
+      ownerId: user.id,
+      mapId: id,
+      baseVersion: input.baseVersion!,
+      doc: next,
+      starred: input.starred,
+      reason: input.title !== undefined ? "rename" : "autosave",
+      now,
+    });
+    const latest = await first<{ starred: number }>(
+      context.env.DB,
+      "SELECT starred FROM maps WHERE id=?",
+      id,
+    );
+    return context.json({ ...result, starred: latest?.starred === 1 });
   }
 
   const starred = input.starred ? 1 : 0;

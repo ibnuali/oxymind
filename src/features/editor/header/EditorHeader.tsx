@@ -71,12 +71,7 @@ function ToolbarButton({
 }
 
 export type HeaderSaveState =
-  | "idle"
-  | "saving"
-  | "retrying"
-  | "saved"
-  | "error"
-  | "conflict";
+  "idle" | "saving" | "retrying" | "saved" | "error" | "conflict";
 
 export function EditorHeader({
   title,
@@ -94,8 +89,12 @@ export function EditorHeader({
   onShare,
   onExport,
   onShortcuts,
+  onHistory,
+  onRename,
 }: {
   title: string;
+  onHistory?: () => void;
+  onRename?: () => void;
   starred?: boolean;
   onToggleStar?: () => void;
   saveState?: HeaderSaveState;
@@ -186,9 +185,14 @@ export function EditorHeader({
         </Link>
 
         <div className="ml-1 flex min-w-0 items-center">
-          <span className="truncate text-[13px] font-medium text-chrome-text">
-            {title}
-          </span>
+          <button
+            type="button"
+            aria-label="Rename map"
+            onClick={onRename}
+            className="truncate text-[13px] font-medium text-chrome-text"
+          >
+            {title || "Untitled"}
+          </button>
           <IconButton
             label={isStarred ? "Unstar map" : "Star map"}
             aria-pressed={isStarred}
@@ -280,6 +284,9 @@ export function EditorHeader({
       </div>
 
       <div className="flex items-center justify-end gap-0.5">
+        <Button size="sm" onClick={onHistory}>
+          History
+        </Button>
         <div ref={toolsRef} className="relative xl:hidden">
           <IconButton
             label="Tools"

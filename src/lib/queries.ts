@@ -1,3 +1,5 @@
+import { draftRepository } from "@/features/editor/persist/draftRepository";
+import { logoutDrafts } from "@/features/editor/persist/accountWriters";
 import type { Doc } from "@shared/doc";
 import {
   useMutation,
@@ -95,6 +97,44 @@ export function useCreateMap() {
   });
 }
 
+export function applyMapUpdate(
+  map: MapDetail,
+  result: {
+    title: string;
+    starred: boolean;
+    version: number;
+    updatedAt: number;
+  },
+  input: MapUpdateInput,
+): MapDetail | undefined {
+  if (result.version < map.version) return map;
+  if (
+    input.doc === undefined &&
+    input.title !== undefined &&
+    map.version !== input.baseVersion
+  )
+    return undefined;
+  if (
+    input.doc === undefined &&
+    input.title === undefined &&
+    result.version > map.version
+  )
+    return { ...map, starred: result.starred };
+  const doc =
+    input.doc ??
+    (input.title === undefined
+      ? map.doc
+      : {
+          ...map.doc,
+          title: result.title,
+          sheets: map.doc.sheets.map((sheet, index) => ({
+            ...sheet,
+            title: index === 0 ? result.title : sheet.title,
+          })),
+        });
+  return { ...map, ...result, doc };
+}
+
 export function useUpdateMap() {
   const client = useQueryClient();
 
@@ -104,7 +144,7 @@ export function useUpdateMap() {
     onSuccess: (result, variables) => {
       client.setQueriesData<MapSummary[]>({ queryKey: ["maps"] }, (maps) =>
         maps?.map((map) =>
-          map.id === variables.id
+          map.id === variables.id && result.version >= map.version
             ? {
                 ...map,
                 title: result.title,
@@ -115,19 +155,16 @@ export function useUpdateMap() {
             : map,
         ),
       );
-      client.setQueryData<MapDetail | undefined>(
+      const cached = client.getQueryData<MapDetail>(
         queryKeys.map(variables.id),
-        (map) =>
-          map
-            ? {
-                ...map,
-                title: result.title,
-                starred: result.starred,
-                version: result.version,
-                updatedAt: result.updatedAt,
-              }
-            : map,
       );
+      if (cached) {
+        const next = applyMapUpdate(cached, result, variables);
+        if (next) client.setQueryData(queryKeys.map(variables.id), next);
+        else client.removeQueries({ queryKey: queryKeys.map(variables.id) });
+      }
+      void client.invalidateQueries({ queryKey: queryKeys.map(variables.id) });
+
       invalidateMapLists(client);
     },
   });
@@ -179,8 +216,14 @@ export function useLogin() {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: api.auth.login,
+    mutationFn: async (input: Parameters<typeof api.auth.login>[0]) => {
+      const result = await api.auth.login(input);
+      await draftRepository.activateUser(result.user.id).catch(() => {});
+      return result;
+    },
     onSuccess: ({ user }) => {
+      client.removeQueries({ queryKey: ["map"] });
+      client.removeQueries({ queryKey: ["maps"] });
       client.setQueryData(queryKeys.me, user);
       invalidateMapLists(client);
     },
@@ -193,6 +236,8 @@ export function useRegister() {
   return useMutation({
     mutationFn: api.auth.register,
     onSuccess: ({ user }) => {
+      client.removeQueries({ queryKey: ["map"] });
+      client.removeQueries({ queryKey: ["maps"] });
       client.setQueryData(queryKeys.me, user);
       invalidateMapLists(client);
     },
@@ -203,8 +248,20 @@ export function useLogout() {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: api.auth.logout,
-    onSuccess: () => {
+    mutationFn: async () => {
+      const user = client.getQueryData<import("./api").User | null>(
+        queryKeys.me,
+      );
+      if (
+        user &&
+        !(await logoutDrafts(user.id, (message) => window.confirm(message)))
+      )
+        return false;
+      await api.auth.logout();
+      return true;
+    },
+    onSuccess: (loggedOut) => {
+      if (!loggedOut) return;
       client.setQueryData(queryKeys.me, null);
       client.removeQueries({ queryKey: ["maps"] });
       client.removeQueries({ queryKey: ["map"] });

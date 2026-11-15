@@ -1,3 +1,4 @@
+import { mapRevisionStatements } from "./mapVersions";
 import type { Doc } from "../../shared/doc";
 import { validateDoc, type DocumentIssue } from "../../shared/validation";
 import type { AppEnv } from "../env";
@@ -91,7 +92,7 @@ export async function repairDocumentAssets(
   ): RepairResult => ({ id: mapId, status, issues });
   const row = await first<MapRow>(
     env.DB,
-    "SELECT * FROM maps WHERE id=? AND owner_id=?",
+    "SELECT * FROM maps WHERE id=? AND owner_id=? AND trashed_at IS NULL",
     mapId,
     ownerId,
   );
@@ -163,19 +164,19 @@ export async function repairDocumentAssets(
     }
     const serialized = JSON.stringify(repaired),
       version = expectedVersion + 1;
-    const update = env.DB.prepare(
-      "UPDATE maps SET doc=?,version=?,updated_at=? WHERE id=? AND owner_id=? AND version=? AND doc=?",
-    ).bind(
-      serialized,
-      version,
-      Date.now(),
-      mapId,
-      ownerId,
-      expectedVersion,
-      row.doc,
-    );
     const results = await env.DB.batch([
-      update,
+      ...mapRevisionStatements(
+        env.DB,
+        {
+          ownerId,
+          mapId,
+          baseVersion: expectedVersion,
+          doc: repaired,
+          reason: "autosave",
+          now: Date.now(),
+        },
+        row.doc,
+      ),
       ...attachments.map((a) =>
         env.DB.prepare(
           "INSERT INTO attachments (id,map_id,r2_key,mime,size,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM maps WHERE id=? AND owner_id=? AND version=? AND doc=?)",
@@ -193,7 +194,7 @@ export async function repairDocumentAssets(
         ),
       ),
     ]);
-    if (!results[0]?.meta.changes) {
+    if (!results[1]?.meta.changes) {
       await cleanupStagedKeys(env.BUCKET, stagedKeys);
       return response("stale");
     }

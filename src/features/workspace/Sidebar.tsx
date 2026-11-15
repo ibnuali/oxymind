@@ -15,6 +15,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 import { initials } from "@/lib/format";
 import { useLogout, useMe } from "@/lib/queries";
+import { useToast } from "@/components/ToastProvider";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -68,13 +69,17 @@ function SidebarLink({
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: user } = useMe();
   const logout = useLogout();
+  const { show } = useToast();
   const navigate = useNavigate();
   const name = user?.name ?? "Oxymind";
   const email = user?.email ?? "Personal workspace";
 
   const handleLogout = () => {
     logout.mutate(undefined, {
-      onSuccess: () => navigate("/login", { replace: true }),
+      onSuccess: (loggedOut) => {
+        if (loggedOut) navigate("/login", { replace: true });
+      },
+      onError: (error) => show(error.message, "error"),
     });
   };
 

@@ -16,7 +16,8 @@
     "test": "vitest run",
     "audit:documents": "bun scripts/audit-documents.ts",
     "test:phase7": "vitest run tests/shared/validation.test.ts tests/shared/import.test.ts tests/server/document-validation.test.ts tests/server/import.test.ts tests/server/map-assets.test.ts tests/server/import-smoke.test.ts tests/scripts/audit-cli.test.ts tests/web/importFlow.test.ts",
-    "smoke:import": "vitest run tests/server/import-smoke.test.ts"
+    "smoke:import": "vitest run tests/server/import-smoke.test.ts",
+    "smoke:recovery": "vitest run tests/smoke/recovery-smoke.test.ts tests/web/autosave.test.ts tests/web/draftRepository.test.ts tests/web/recovery.test.ts tests/server/versions.test.ts tests/web/accountWriters.test.ts tests/web/thumbnail.test.ts tests/web/mapCache.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
