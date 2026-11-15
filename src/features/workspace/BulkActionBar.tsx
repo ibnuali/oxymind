@@ -1,3 +1,5 @@
+import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
+import { Modal } from "@/components/ui/modal";
 import { useState } from "react";
 import type { BulkAction, Folder, Tag } from "@shared/workspace";
 import { Button } from "@/components/ui/button";
@@ -18,11 +20,13 @@ export function BulkActionBar({
   onAction: (action: BulkAction) => void;
   onClear: () => void;
 }) {
+  const { compact } = useResponsiveLayout();
+  const [open, setOpen] = useState(false);
   const [folderId, setFolderId] = useState(""),
     [tagId, setTagId] = useState("");
   const validFolder = folders.some((f) => f.id === folderId) ? folderId : "";
   const validTag = tags.some((t) => t.id === tagId) ? tagId : "";
-  return (
+  const actions = (
     <section
       aria-label="Selected map actions"
       className="my-3 rounded-xl border border-dash-border bg-dash-panel p-3"
@@ -137,5 +141,23 @@ export function BulkActionBar({
         )}
       </div>
     </section>
+  );
+  return compact ? (
+    <div className="my-3 flex flex-wrap items-center gap-2">
+      <span>{count} selected</span>
+      <Button disabled={pending} onClick={onClear}>
+        Clear selection
+      </Button>
+      <Button onClick={() => setOpen(true)}>Actions</Button>
+      <Modal
+        open={open}
+        title="Selected map actions"
+        onClose={() => setOpen(false)}
+      >
+        {actions}
+      </Modal>
+    </div>
+  ) : (
+    actions
   );
 }

@@ -84,7 +84,7 @@ export function MapCard({
   const menu = (
     <div
       ref={menuRef}
-      className="relative"
+      className="relative shrink-0"
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
@@ -219,7 +219,7 @@ export function MapCard({
         <MapThumbnail
           seed={map.id}
           src={map.thumbnailUrl}
-          className="h-12 w-20 shrink-0"
+          className="hidden h-12 w-20 shrink-0 md:block"
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -230,7 +230,7 @@ export function MapCard({
                 e.stopPropagation();
                 onOpen();
               }}
-              className="truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
+              className="min-w-0 truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
             >
               {map.title}
             </button>
@@ -273,7 +273,7 @@ export function MapCard({
                 e.stopPropagation();
                 onOpen();
               }}
-              className="truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
+              className="min-w-0 truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
             >
               {map.title}
             </button>
