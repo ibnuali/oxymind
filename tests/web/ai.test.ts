@@ -20,6 +20,7 @@ import {
   applyExpansion,
 } from "@/features/editor/ai/applyProposal";
 import AiPage from "@/features/ai/AiPage";
+import { attachEditorKeymap } from "@/features/editor/keymap";
 import { AiPanel } from "@/features/editor/panels/AiPanel";
 import { generated, expanded } from "../fixtures/ai";
 const json = (data: unknown, status = 200) =>
@@ -546,4 +547,130 @@ test("proposal strings render as text without creating HTML elements", async () 
   await screen.findByText("<img src=x onerror=alert(1)>");
   expect(document.querySelector("img")).toBeNull();
   expect(document.querySelector("script")).toBeNull();
+});
+
+
+test.each(["Enter", "Tab", "Delete"])(
+  "AI context summary leaves %s to the browser",
+  async (key) => {
+    fakeFetch(async () => {
+      throw Error("No inference expected");
+    });
+    const { store, container } = setupPanel();
+    const detach = attachEditorKeymap(store);
+    try {
+      await screen.findByText("20 attempts remaining today (UTC).");
+      const before = store.getState().doc;
+      const summary = container.querySelector("summary")!;
+      summary.focus();
+      expect(
+        fireEvent.keyDown(summary, { key, bubbles: true, cancelable: true }),
+      ).toBe(true);
+      expect(store.getState().doc).toEqual(before);
+      expect(store.getState().past).toHaveLength(0);
+      // The same keymap still handles canvas input.
+      fireEvent.keyDown(window, { key: "Tab" });
+      expect(store.getState().past).toHaveLength(1);
+    } finally {
+      detach();
+    }
+  },
+);
+
+test("exhausted quota refreshes at UTC rollover without inference and cleans up on unmount", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-16T23:59:59.000Z"));
+  let statusCalls = 0,
+    inferenceCalls = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === "/api/ai/status") {
+      statusCalls++;
+      return json({
+        enabled: true,
+        remainingToday: statusCalls === 1 ? 0 : 20,
+      });
+    }
+    inferenceCalls++;
+    throw Error(`Unexpected inference ${url}`);
+  });
+  try {
+    const { unmount } = mount(h(AiPage));
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "Ideas" },
+    });
+    expect(screen.getByText("0 attempts remaining today (UTC).")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Generate" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByText("20 attempts remaining today (UTC).")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Generate" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    expect(inferenceCalls).toBe(0);
+    unmount();
+    const callsAtUnmount = statusCalls;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(86400000);
+    });
+    expect(statusCalls).toBe(callsAtUnmount);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("focus and returning visibility refresh quota, ignoring older status responses", async () => {
+  const late = deferred<Response>();
+  let calls = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url !== "/api/ai/status") throw Error(`Unexpected inference ${url}`);
+    calls++;
+    if (calls === 2) return late.promise;
+    return json({ enabled: true, remainingToday: calls === 1 ? 0 : 20 });
+  });
+  mount(h(AiPage));
+  await screen.findByText("0 attempts remaining today (UTC).");
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(calls).toBe(2);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByText("20 attempts remaining today (UTC).");
+  await act(async () =>
+    late.resolve(json({ enabled: true, remainingToday: 0 })),
+  );
+  expect(screen.getByText("20 attempts remaining today (UTC).")).toBeTruthy();
+});
+
+test("status started before inference cannot overwrite its newer quota", async () => {
+  const late = deferred<Response>();
+  let calls = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url === "/api/ai/status") {
+      calls++;
+      if (calls === 2) return late.promise;
+      return json({ enabled: true, remainingToday: calls === 1 ? 20 : 19 });
+    }
+    if (url === "/api/ai/proposals")
+      return json({ requestId: "x", proposal: generated, remainingToday: 19 });
+    throw Error(url);
+  });
+  mount(h(AiPage));
+  await screen.findByText("20 attempts remaining today (UTC).");
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(calls).toBe(2);
+  fireEvent.change(screen.getByLabelText("Prompt"), {
+    target: { value: "Ideas" },
+  });
+  await submit();
+  await screen.findByText("19 attempts remaining today (UTC).");
+  await act(async () =>
+    late.resolve(json({ enabled: true, remainingToday: 20 })),
+  );
+  expect(screen.getByText("19 attempts remaining today (UTC).")).toBeTruthy();
 });

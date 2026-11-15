@@ -34,46 +34,65 @@ export function AiProposalForm({
     value: AiProposal;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  const statusSequence = useRef(0);
   const sequence = useRef(0),
     request = useRef<AbortController | null>(null),
     latestScope = useRef(scope),
     mounted = useRef(true);
   latestScope.current = scope;
+  const refreshStatus = useCallback((reportError = false) => {
+    // Inference can consume quota; its completion/cancel refresh owns that update.
+    if (request.current) return;
+    const id = ++statusSequence.current;
+    api.ai.status().then(
+      (s) => {
+        if (mounted.current && id === statusSequence.current) setStatus(s);
+      },
+      () => {
+        if (reportError && mounted.current && id === statusSequence.current)
+          setError("AI status could not be loaded. Reopen this view to retry.");
+      },
+    );
+  }, []);
   const cancel = useCallback(() => {
-    const wasPending = !!request.current,
-      id = ++sequence.current;
+    const wasPending = !!request.current;
+    ++sequence.current;
     request.current?.abort();
     request.current = null;
     setPending(false);
     setProposal(null);
-    if (wasPending)
-      api.ai.status().then(
-        (s) => {
-          if (mounted.current && id === sequence.current) setStatus(s);
-        },
-        () => {},
-      );
-  }, []);
+    if (wasPending) refreshStatus();
+  }, [refreshStatus]);
   useEffect(() => {
     mounted.current = true;
-    let active = true;
-    api.ai.status().then(
-      (s) => {
-        if (active) setStatus(s);
-      },
-      () => {
-        if (active)
-          setError("AI status could not be loaded. Reopen this view to retry.");
-      },
-    );
+    refreshStatus(true);
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleRollover = () => {
+      const now = Date.now();
+      const nextUtcDay = (Math.floor(now / 86_400_000) + 1) * 86_400_000;
+      timer = setTimeout(() => {
+        refreshStatus();
+        scheduleRollover();
+      }, nextUtcDay - now);
+    };
+    const onFocus = () => refreshStatus();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshStatus();
+    };
+    scheduleRollover();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
       mounted.current = false;
+      statusSequence.current++;
       sequence.current++;
       request.current?.abort();
       request.current = null;
     };
-  }, []);
+  }, [refreshStatus]);
   useEffect(() => {
     cancel();
     setError("");
@@ -92,6 +111,7 @@ export function AiProposalForm({
     const controller = new AbortController(),
       id = ++sequence.current,
       capturedScope = scope;
+    statusSequence.current++;
     request.current = controller;
     setPending(true);
     setProposal(null);
@@ -131,12 +151,7 @@ export function AiProposalForm({
         request.current = null;
         setPending(false);
         // Failures and cancellations can consume an attempt; do not retry inference.
-        api.ai.status().then(
-          (s) => {
-            if (mounted.current && id === sequence.current) setStatus(s);
-          },
-          () => {},
-        );
+        refreshStatus();
       }
     }
   };
