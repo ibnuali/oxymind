@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { getTheme } from "@shared/themes";
@@ -8,7 +8,8 @@ import { api, ApiError, type SharedMap } from "@/lib/api";
 import { MindMapCanvas } from "../editor/canvas/MindMapCanvas";
 import { EditorStoreProvider } from "../editor/EditorStoreProvider";
 import { createEditorStore } from "../editor/store";
-import { cn } from "@/lib/utils";
+import { BottomBar } from "../editor/bottom/BottomBar";
+import type { MindMapHandle } from "../editor/canvas/MindMapCanvas";
 
 function SharedViewer({
   map,
@@ -17,6 +18,8 @@ function SharedViewer({
   map: SharedMap;
   token: string;
 }) {
+  const canvas=useRef<MindMapHandle>(null);
+  const [zoom,setZoom]=useState(.75);
   const [store] = useState(() => createEditorStore(map.doc));
   const [activeSheetId, setActiveSheetId] = useState(
     () => map.doc.sheets[0]?.id ?? "",
@@ -49,7 +52,7 @@ function SharedViewer({
             to="/"
             className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-strong"
           >
-            Open in Oxymind
+            Open workspace
           </Link>
         </div>
       </header>
@@ -57,6 +60,7 @@ function SharedViewer({
       <div className="relative min-h-0 flex-1">
         <EditorStoreProvider store={store}>
           <MindMapCanvas
+            ref={canvas} onZoomChange={setZoom}
             sheet={sheet}
             theme={theme}
             readOnly
@@ -65,28 +69,8 @@ function SharedViewer({
         </EditorStoreProvider>
       </div>
 
-      {map.doc.sheets.length > 1 ? (
-        <footer className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-t border-chrome-border bg-[#fafafa] px-2.5">
-          {map.doc.sheets.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              onClick={() => setActiveSheetId(candidate.id)}
-              className={cn(
-                "flex h-7 shrink-0 items-center gap-1.5 rounded-t-md px-3 text-[12px] font-medium",
-                candidate.id === sheet.id
-                  ? "bg-white text-chrome-text ring-1 ring-chrome-border"
-                  : "text-chrome-muted hover:bg-white/70",
-              )}
-            >
-              <BrandMark className="size-3.5 text-brand" />
-              <span className="max-w-[180px] truncate">
-                {candidate.title}
-              </span>
-            </button>
-          ))}
-        </footer>
-      ) : null}
+      <BottomBar readOnly sheets={map.doc.sheets} activeSheetId={sheet.id} zoom={zoom} outlinerOpen={false} onSelectSheet={setActiveSheetId} onAddSheet={()=>{}} onToggleOutliner={()=>{}} onZoomChange={z=>canvas.current?.setZoom(z)} onFit={()=>canvas.current?.fit()}/>
+
     </div>
   );
 }

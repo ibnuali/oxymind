@@ -1,3 +1,4 @@
+import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import {
   forwardRef,
   useCallback,
@@ -98,6 +99,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     },
     ref,
   ) {
+    const {compact}=useResponsiveLayout();
     const store = useEditorStoreApi();
     const selectedIds = useEditorStore((state) => state.selectedIds);
     const editingId = useEditorStore((state) => state.editingId);
@@ -630,7 +632,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             theme={theme}
             target={draggingId ? dropTarget : null}
           />
-          {!readOnly ? (
+          {!readOnly && !compact ? (
             <SelectionOverlay
               layout={layout}
               selectedId={selectedId}

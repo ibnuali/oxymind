@@ -27,10 +27,11 @@ export interface OverlayProps {
 }
 export function Overlay({open,onClose,title,children,placement='center',className,docked=false}: OverlayProps) {
   const [host] = useState(() => document.createElement('div'));
+  const dock = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
   const titleId=useId(); const viewport=useVisualViewport();
-  useEffect(() => { if (!open) return; document.body.appendChild(host); return () => host.remove(); },[open,host]);
+  useEffect(() => { if (!open) return; (docked ? dock.current : document.body)?.appendChild(host); return () => host.remove(); },[open,host,docked]);
   useEffect(() => {
     if (!open || docked) return;
     const previous=document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -58,6 +59,5 @@ export function Overlay({open,onClose,title,children,placement='center',classNam
   const content=<div ref={panel} role={docked?'complementary':'dialog'} aria-modal={docked?undefined:true} aria-labelledby={titleId} tabIndex={-1} className={cn('overlay-panel flex min-h-0 flex-col border border-dash-border bg-dash-card text-dash-text shadow-2xl outline-none',placement==='center'?'w-full max-w-sm rounded-2xl p-5':placement==='right'?'ml-auto h-full w-full max-w-[360px] p-4':'h-full w-full p-4',className)}>
     <div className="mb-3 flex shrink-0 items-center justify-between gap-2"><h2 id={titleId} className="min-w-0 break-words font-semibold">{title}</h2><button type="button" aria-label={`Close ${title}`} onClick={onClose} className="shrink-0 rounded px-3 py-2">✕</button></div>{children}
   </div>;
-  if(docked) return <div className="flex min-h-0 w-[280px] shrink-0">{content}</div>;
-  return createPortal(<div className="fixed z-50 flex bg-black/60 p-3 backdrop-blur-sm" style={{top:viewport.offsetTop,left:viewport.offsetLeft,width:viewport.width,height:viewport.height,alignItems:placement==='center'?'center':undefined,justifyContent:'center'}} onPointerDown={e=>{if(e.target===e.currentTarget && stack.at(-1)===host) onClose();}}>{content}</div>,host);
+  return <><div ref={dock} className={docked?"flex min-h-0 w-[280px] shrink-0 [&>div]:flex [&>div]:min-h-0 [&>div]:w-full":"hidden"}/>{createPortal(<div className={docked?"flex min-h-0 w-full":"fixed z-50 flex bg-black/60 p-3 backdrop-blur-sm"} style={docked?undefined:{top:viewport.offsetTop,left:viewport.offsetLeft,width:viewport.width,height:viewport.height,alignItems:placement==='center'?'center':undefined,justifyContent:'center'}} onPointerDown={e=>{if(!docked && e.target===e.currentTarget && stack.at(-1)===host) onClose();}}>{content}</div>,host)}</>;
 }

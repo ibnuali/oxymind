@@ -1,3 +1,5 @@
+import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
+import { MobileEditorToolbar } from "./mobile/MobileEditorToolbar";
 import { RecoveryDialog } from "./recovery/RecoveryDialog";
 import { AiPanel } from "./panels/AiPanel";
 import { HistoryPanel } from "./panels/HistoryPanel";
@@ -15,6 +17,7 @@ import { ApiError, api, type MapDetail } from "@/lib/api";
 import { useMap, useUpdateMap } from "@/lib/queries";
 import { ShareDialog } from "@/features/share/ShareDialog";
 import {
+  addChild, addSibling, deleteSelection,
   addBoundary,
   addRelationship,
   addSheet,
@@ -61,6 +64,10 @@ interface AnnotationTarget {
 
 function EditorSession({ map }: { map: MapDetail }) {
   const store = useEditorStoreApi();
+  const {compact}=useResponsiveLayout();
+  const canUndo=useEditorStore(s=>s.past.length>0),canRedo=useEditorStore(s=>s.future.length>0);
+  const editingId=useEditorStore(s=>s.editingId);
+  const [topicMore,setTopicMore]=useState(false);
   const doc = useEditorStore((state) => state.doc);
   const activeSheetId = useEditorStore((state) => state.activeSheetId);
   const selectedIds = useEditorStore((state) => state.selectedIds);
@@ -350,6 +357,7 @@ function EditorSession({ map }: { map: MapDetail }) {
   return (
     <div className="relative flex h-screen flex-col overflow-hidden">
       <EditorHeader
+        onUndo={()=>store.getState().undo()} onRedo={()=>store.getState().redo()} canUndo={canUndo} canRedo={canRedo} editing={editingId!==null}
         title={doc.title}
         onHistory={() => setHistoryOpen(true)}
         onRename={() => {
@@ -509,7 +517,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         </div>
 
         {panel ? (
-          <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl md:static md:z-auto md:shadow-none">
+          <div className="flex min-h-0">
             {panel === "ai" ? (
               <AiPanel mapId={map.id} onClose={() => setPanel(null)} />
             ) : panel === "markers" ? (
@@ -538,6 +546,7 @@ function EditorSession({ map }: { map: MapDetail }) {
                 onFocus={(id) => {
                   store.getState().selectOnly(id);
                   canvasRef.current?.centerOn(id);
+                  if(compact)setPanel(null);
                 }}
                 onToggle={(id) => toggleCollapsed(store, id)}
                 onClose={() => setPanel(null)}
@@ -547,7 +556,10 @@ function EditorSession({ map }: { map: MapDetail }) {
         ) : null}
       </div>
 
+      {compact && !editingId && <MobileEditorToolbar selectedIds={selectedIds} isRoot={selectedIds[0]===sheet.root.id} onAddChild={()=>{const id=selectedIds[0]&&addChild(store,selectedIds[0]);if(id)store.getState().beginEdit(id);}} onAddSibling={()=>{const id=selectedIds[0]&&addSibling(store,selectedIds[0]);if(id)store.getState().beginEdit(id);}} onEdit={()=>{if(selectedIds[0])store.getState().beginEdit(selectedIds[0]);}} onMore={()=>setTopicMore(true)}/>}
+      <Modal open={topicMore} title="Topic actions" onClose={()=>setTopicMore(false)}><div className="grid grid-cols-2 gap-2"><Button disabled={selectedIds.includes(sheet.root.id)} onClick={()=>{deleteSelection(store);setTopicMore(false);}}>Delete</Button><Button onClick={()=>{if(selectedIds[0])toggleCollapsed(store,selectedIds[0]);setTopicMore(false);}}>Collapse / Expand</Button>{(["note","style","markers"] as const).map(p=><Button key={p} onClick={()=>{setPanel(p);setTopicMore(false);}}>{p}</Button>)}</div></Modal>
       <BottomBar
+        editing={editingId!==null}
         sheets={doc.sheets.map((item) => ({
           id: item.id,
           title: item.title,
@@ -555,7 +567,7 @@ function EditorSession({ map }: { map: MapDetail }) {
         activeSheetId={activeSheetId}
         zoom={zoom}
         outlinerOpen={panel === "outliner"}
-        onSelectSheet={(id) => store.getState().setActiveSheet(id)}
+        onSelectSheet={(id) => {if(!store.getState().editingId)store.getState().setActiveSheet(id);}}
         onAddSheet={() => {
           addSheet(store);
           setPanel(null);

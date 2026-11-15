@@ -1,3 +1,4 @@
+import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Gem, List, Maximize2, Plus } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
@@ -14,6 +15,8 @@ const ZOOM_OPTIONS = [
 ];
 
 export interface BottomBarProps {
+  readOnly?: boolean;
+  editing?: boolean;
   sheets: { id: string; title: string }[];
   activeSheetId: string;
   zoom: number;
@@ -26,6 +29,7 @@ export interface BottomBarProps {
 }
 
 export function BottomBar({
+  readOnly=false, editing=false,
   sheets,
   activeSheetId,
   zoom,
@@ -36,6 +40,7 @@ export function BottomBar({
   onZoomChange,
   onFit,
 }: BottomBarProps) {
+  const { compact } = useResponsiveLayout();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -52,6 +57,13 @@ export function BottomBar({
     return () => window.removeEventListener("pointerdown", handlePointerDown);
   }, [menuOpen]);
 
+  if (compact || readOnly) return <footer className="safe-bottom flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-t bg-white p-1 text-chrome-text">
+    <select aria-label="Sheet" disabled={editing} value={activeSheetId} onChange={e=>onSelectSheet(e.target.value)} className="min-w-0 flex-1 truncate">{sheets.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select>
+    {!readOnly&&<IconButton label="Add sheet" disabled={editing} onClick={onAddSheet}>+</IconButton>}
+    <IconButton label="Zoom out" onClick={()=>onZoomChange(Math.max(.25,zoom/1.2))}>−</IconButton>
+    <IconButton label="Zoom in" onClick={()=>onZoomChange(Math.min(4,zoom*1.2))}>+</IconButton>
+    <IconButton label="Fit to screen" onClick={onFit}><Maximize2 className="size-4"/></IconButton>
+  </footer>;
   return (
     <footer className="relative flex h-9 shrink-0 items-center justify-between border-t border-chrome-border bg-[#fafafa] px-2.5">
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -61,6 +73,7 @@ export function BottomBar({
             <button
               key={sheet.id}
               type="button"
+              disabled={editing}
               onClick={() => onSelectSheet(sheet.id)}
               aria-current={active ? "page" : undefined}
               className={cn(
@@ -80,7 +93,7 @@ export function BottomBar({
             </button>
           );
         })}
-        <IconButton label="Add sheet" onClick={onAddSheet}>
+        <IconButton label="Add sheet" disabled={editing} onClick={onAddSheet}>
           <Plus className="size-3.5" />
         </IconButton>
       </div>
