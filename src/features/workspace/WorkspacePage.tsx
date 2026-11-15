@@ -1,3 +1,6 @@
+import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
+import { Overlay } from "@/components/ui/overlay";
+import { WorkspaceFilters, type WorkspaceFilterValue } from "./WorkspaceFilters";
 import AiPage from "@/features/ai/AiPage";
 import { OrganizationDialog } from "./OrganizationDialog";
 import { BulkActionBar } from "./BulkActionBar";
@@ -10,7 +13,7 @@ import {
 import { useBulkMaps, useOrganization } from "@/lib/queries";
 import type { BulkAction } from "@shared/workspace";
 import { ImportDialog } from "./ImportDialog";
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import {
   ArrowUpDown,
   LayoutGrid,
@@ -161,9 +164,14 @@ export default function WorkspacePage() {
   const navigate = useNavigate();
   const view = VIEWS[pathname] ?? VIEWS["/"]!;
 
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const { compact } = useResponsiveLayout();
+  const [filterDraft, setFilterDraft] = useState<WorkspaceFilterValue | null>(null);
   const [params, setParams] = useSearchParams();
   const { q: search, sort, folderId, tagIds } = readWorkspaceParams(params);
+  const layout = params.get("layout") === "list" ? "list" : "grid";
+  const setLayout = (value: "grid" | "list") => { const next = new URLSearchParams(params); next.set("layout",value); setParams(next,{replace:true}); };
+  const filterValue: WorkspaceFilterValue = {q:search,sort,folderId,tagIds,layout};
+  const applyFilters = (value:WorkspaceFilterValue) => { const next=writeWorkspaceParams(params,value);next.set("layout",value.layout);setParams(next,{replace:true}); };
   const changeParams = (
     patch: Partial<ReturnType<typeof readWorkspaceParams>>,
   ) =>
@@ -186,6 +194,8 @@ export default function WorkspacePage() {
   const bulk = useBulkMaps();
   const [sortOpen, setSortOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  useEffect(() => { if (!compact) setMobileNav(false); }, [compact]);
+  useEffect(() => { setMobileNav(false); }, [pathname]);
   const { show: showToast } = useToast();
   const [renameTarget, setRenameTarget] = useState<MapSummary | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -314,25 +324,12 @@ export default function WorkspacePage() {
         <Sidebar onManageOrganization={() => setOrganizationOpen(true)} />
       </div>
 
-      {mobileNav ? (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <button
-            type="button"
-            aria-label="Close navigation"
-            className="absolute inset-0 bg-black/60"
-            onClick={() => setMobileNav(false)}
-          />
-          <div className="relative z-10 h-full">
-            <Sidebar
-              onNavigate={() => setMobileNav(false)}
-              onManageOrganization={() => {
-                setMobileNav(false);
-                setOrganizationOpen(true);
-              }}
-            />
-          </div>
-        </div>
-      ) : null}
+      <Overlay open={mobileNav && compact} title="Navigation" placement="fullscreen" onClose={() => setMobileNav(false)}>
+        <div className="min-h-0 overflow-y-auto"><Sidebar onNavigate={() => setMobileNav(false)} onManageOrganization={() => {setMobileNav(false);setOrganizationOpen(true);}} /></div>
+      </Overlay>
+      <Modal open={filterDraft !== null} title="Filters and view" onClose={() => setFilterDraft(null)} footer={<><Button variant="outline" onClick={() => setFilterDraft(null)}>Cancel</Button><Button onClick={() => {if(filterDraft) applyFilters(filterDraft);setFilterDraft(null);}}>Apply</Button></>}>
+        {filterDraft && <WorkspaceFilters value={filterDraft} folders={folders.data??[]} tags={tags.data??[]} onChange={setFilterDraft}/>}
+      </Modal>
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-dash-border px-4 md:px-8">
@@ -458,88 +455,8 @@ export default function WorkspacePage() {
                   >
                     Manage folders and tags
                   </Button>
-                  <label>
-                    Folder{" "}
-                    <select
-                      aria-label="Filter folder"
-                      value={folderId ?? ""}
-                      onChange={(e) =>
-                        changeParams({ folderId: e.target.value || undefined })
-                      }
-                      className="max-w-48 rounded bg-dash-card p-2"
-                    >
-                      <option value="">All folders</option>
-                      <option value="unfiled">Unfiled</option>
-                      {folderId &&
-                      folderId !== "unfiled" &&
-                      !folders.data?.some((f) => f.id === folderId) ? (
-                        <option value={folderId}>Unavailable folder</option>
-                      ) : null}
-                      {folders.data?.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <fieldset className="flex flex-wrap gap-2">
-                    <legend>Tags (match all)</legend>
-                    {tags.data?.map((tag) => (
-                      <label key={tag.id} className="flex items-center gap-1">
-                        <input
-                          type="checkbox"
-                          checked={tagIds.includes(tag.id)}
-                          disabled={
-                            !tagIds.includes(tag.id) && tagIds.length >= 10
-                          }
-                          onChange={(e) =>
-                            changeParams({
-                              tagIds: e.target.checked
-                                ? [...tagIds, tag.id]
-                                : tagIds.filter((id) => id !== tag.id),
-                            })
-                          }
-                        />
-                        {tag.name}
-                      </label>
-                    ))}
-                  </fieldset>
-                  {folderId || tagIds.length || search ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        changeParams({ folderId: undefined, tagIds: [], q: "" })
-                      }
-                    >
-                      Clear filters
-                    </Button>
-                  ) : null}
-                  <label className="w-full sm:hidden">
-                    Search maps
-                    <input
-                      type="search"
-                      aria-label="Search maps"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      className="mt-1 w-full rounded border border-dash-border bg-dash-card p-2"
-                    />
-                  </label>
-                  <label className="sm:hidden">
-                    Sort{" "}
-                    <select
-                      aria-label="Sort maps"
-                      value={sort}
-                      onChange={(e) => setSort(e.target.value as MapSort)}
-                      className="rounded bg-dash-card p-2"
-                    >
-                      {SORT_OPTIONS.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {compact ? <><Button variant="outline" onClick={() => setFilterDraft(filterValue)}>Filters and view</Button><span>{tagIds.length} tags · {folderId ? "Folder selected" : "All folders"}</span></> : <WorkspaceFilters value={filterValue} folders={folders.data??[]} tags={tags.data??[]} onChange={applyFilters}/>}
+                  {(folderId || tagIds.length || search) ? <Button variant="outline" onClick={() => changeParams({folderId:undefined,tagIds:[],q:""})}>Clear filters</Button>:null}
                   <Button
                     size="sm"
                     variant="outline"
@@ -603,7 +520,7 @@ export default function WorkspacePage() {
                 </div>
 
                 {mapsQuery.isLoading ? (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {Array.from({ length: 6 }).map((_, index) => (
                       <div
                         key={index}
@@ -692,7 +609,7 @@ export default function WorkspacePage() {
                     className={cn(
                       "animate-oxy-fade",
                       layout === "grid"
-                        ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+                        ? "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
                         : "flex flex-col gap-2",
                     )}
                   >

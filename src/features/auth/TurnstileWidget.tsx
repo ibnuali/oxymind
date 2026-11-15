@@ -5,6 +5,7 @@ const SCRIPT_URL =
 
 interface TurnstileOptions {
   sitekey: string;
+  size?: "flexible";
   theme?: "light" | "dark" | "auto";
   callback?: (token: string) => void;
   "expired-callback"?: () => void;
@@ -67,6 +68,7 @@ export function TurnstileWidget({
         widgetId = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme: "dark",
+          size: "flexible",
           callback: (token) => onToken(token),
           "expired-callback": () => onToken(null),
           "error-callback": () => onToken(null),
