@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="72" viewBox="0 0 350 72" fill="none"><g transform="translate(0 4) scale(2)"><g color="#17171a"><path
+        d="M23 7.5a11 11 0 1 0 0 17"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <path
+        d="M12 16h4c4 0 3-8.5 7-8.5M16 16c4 0 3 8.5 7 8.5M16 16h11"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+      <circle cx="12" cy="16" r="3.2" fill="currentColor" />
+      <circle cx="23" cy="7.5" r="2.8" fill="currentColor" />
+      <circle cx="27" cy="16" r="2.8" fill="currentColor" />
+      <circle cx="23" cy="24.5" r="2.8" fill="currentColor" />
+    </g></g><text x="80" y="49" fill="#17171a" font-family="Inter,Arial,sans-serif" font-size="42" font-weight="650" letter-spacing="-1.8">Oxymind</text></svg>

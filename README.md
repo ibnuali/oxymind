@@ -199,6 +199,38 @@ bun run dev:api        # local runtime without Cloudflare credentials
 bunx alchemy destroy   # tear down the live stack (destroys data too)
 ```
 
+## Brand assets
+
+The `src/components/BrandMark.tsx` symbol combines an open O-shaped orbit with
+three branches from a central idea. It is the source for the purple
+(`#7c5cff`), white, and ink (`#17171a`) brand assets. Generated files are committed
+under `public/` and copied into the production build by Vite.
+
+| Asset | Location |
+| --- | --- |
+| Transparent symbol, SVG in three colors and purple PNG at 1024px | `public/brand/mark-*` |
+| Horizontal wordmarks for light and dark backgrounds | `public/brand/logo-*.svg` |
+| App icon, SVG and PNG at 1024px | `public/brand/app-icon*` |
+| Browser favicon, SVG, ICO, and PNG at 16/32/48px | `public/favicon*` |
+| App icons at 192/512px and maskable icon at 512px | `public/icon-*.png` |
+| Apple touch icon at 180px | `public/apple-touch-icon.png` |
+| Social preview, editable SVG and PNG at 1200 × 630px | `public/brand/social-card.*` |
+| Repeating decorative connection pattern | `public/brand/connection-pattern.svg` |
+
+Regenerate after changing the symbol or the asset generator:
+
+```bash
+bun run assets:brand
+```
+
+The generator uses Sharp, with no API keys or image generation service. SVG
+wordmarks keep editable text using Inter with Arial/sans-serif fallbacks; PNG
+text rendering uses the fonts installed on the generating machine.
+`index.html` references the favicons, `site.webmanifest`, and social preview.
+Social image metadata uses the deployment origin `https://oxy.ibnua.li`; update
+both image URLs if deploying on another domain. The manifest supplies app icons
+and standalone display metadata; it does not add offline caching.
+
 ## Project layout
 
 ```

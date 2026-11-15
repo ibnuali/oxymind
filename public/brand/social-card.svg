@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs><radialGradient id="glow"><stop stop-color="#7c5cff" stop-opacity=".24"/><stop offset="1" stop-color="#17171a" stop-opacity="0"/></radialGradient></defs>
+  <rect width="1200" height="630" fill="#17171a"/>
+  <ellipse cx="940" cy="315" rx="460" ry="430" fill="url(#glow)"/>
+  <g transform="translate(72 70)"><rect width="72" height="72" rx="19" fill="#7c5cff"/><g transform="translate(8 8) scale(1.75)"><g color="#ffffff"><path
+        d="M23 7.5a11 11 0 1 0 0 17"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <path
+        d="M12 16h4c4 0 3-8.5 7-8.5M16 16c4 0 3 8.5 7 8.5M16 16h11"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+      <circle cx="12" cy="16" r="3.2" fill="currentColor" />
+      <circle cx="23" cy="7.5" r="2.8" fill="currentColor" />
+      <circle cx="27" cy="16" r="2.8" fill="currentColor" />
+      <circle cx="23" cy="24.5" r="2.8" fill="currentColor" />
+    </g></g></g>
+  <text x="164" y="118" fill="#f4f4f5" font-family="Inter,Arial,sans-serif" font-size="36" font-weight="600" letter-spacing="-1">Oxymind</text>
+  <text x="72" y="279" fill="#f4f4f5" font-family="Inter,Arial,sans-serif" font-size="66" font-weight="700" letter-spacing="-2.5">Room to think.</text>
+  <text x="76" y="335" fill="#a0a0ab" font-family="Inter,Arial,sans-serif" font-size="25">Connect ideas. See the bigger picture.</text>
+  <rect x="76" y="490" width="148" height="36" rx="18" fill="#292335" stroke="#41315e"/>
+  <text x="150" y="514" fill="#c4b5fd" font-family="Inter,Arial,sans-serif" font-size="16" text-anchor="middle">Mind mapping</text>
+  <g stroke="#7c5cff" stroke-width="3" stroke-linecap="round">
+    <path d="M850 315C925 315 895 173 970 173M850 315C925 315 895 457 970 457M850 315H1000"/>
+    <path d="M1030 173c40 0 25-50 70-50M1030 457c40 0 25 50 70 50" opacity=".5"/>
+  </g>
+  <rect x="718" y="270" width="150" height="90" rx="24" fill="#7c5cff"/>
+  <g transform="translate(761 283) scale(2)"><g color="#ffffff"><path
+        d="M23 7.5a11 11 0 1 0 0 17"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <path
+        d="M12 16h4c4 0 3-8.5 7-8.5M16 16c4 0 3 8.5 7 8.5M16 16h11"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+      />
+      <circle cx="12" cy="16" r="3.2" fill="currentColor" />
+      <circle cx="23" cy="7.5" r="2.8" fill="currentColor" />
+      <circle cx="27" cy="16" r="2.8" fill="currentColor" />
+      <circle cx="23" cy="24.5" r="2.8" fill="currentColor" />
+    </g></g>
+  <g fill="#27222f" stroke="#67508e" stroke-width="2">
+    <rect x="954" y="146" width="122" height="54" rx="16"/>
+    <rect x="992" y="288" width="122" height="54" rx="16"/>
+    <rect x="954" y="430" width="122" height="54" rx="16"/>
+  </g>
+  <g fill="#c4b5fd"><rect x="977" y="169" width="60" height="8" rx="4"/><rect x="1015" y="311" width="70" height="8" rx="4"/><rect x="977" y="453" width="50" height="8" rx="4"/></g>
+  <g fill="#a78bfa"><circle cx="1100" cy="123" r="6"/><circle cx="1100" cy="507" r="6"/></g>
+</svg>
