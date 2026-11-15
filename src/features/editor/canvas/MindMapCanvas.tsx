@@ -52,6 +52,13 @@ interface MindMapCanvasProps {
   theme: Theme;
   onZoomChange?: (zoom: number) => void;
   className?: string;
+  readOnly?: boolean;
+  imageBasePath?: string;
+  relationshipMode?: boolean;
+  onRelationshipPick?: (fromId: string, toId: string) => void;
+  onRelationshipClick?: (id: string) => void;
+  onSummaryClick?: (id: string) => void;
+  onBoundaryClick?: (id: string) => void;
 }
 
 function clampZoom(value: number): number {
@@ -75,10 +82,32 @@ function zoomAtPoint(
 }
 
 export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
-  function MindMapCanvas({ sheet, theme, onZoomChange, className }, ref) {
+  function MindMapCanvas(
+    {
+      sheet,
+      theme,
+      onZoomChange,
+      className,
+      readOnly = false,
+      imageBasePath = "/api/files/",
+      relationshipMode = false,
+      onRelationshipPick,
+      onRelationshipClick,
+      onSummaryClick,
+      onBoundaryClick,
+    },
+    ref,
+  ) {
     const store = useEditorStoreApi();
     const selectedIds = useEditorStore((state) => state.selectedIds);
     const editingId = useEditorStore((state) => state.editingId);
+    const [relationshipSourceId, setRelationshipSourceId] = useState<
+      string | null
+    >(null);
+
+    useEffect(() => {
+      if (!relationshipMode) setRelationshipSourceId(null);
+    }, [relationshipMode]);
 
     const containerRef = useRef<HTMLDivElement>(null);
     const { registerSize, sizeMap } = useTopicSizes();
@@ -184,7 +213,10 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       [centerOn, fit, setZoom, zoomBy],
     );
 
-    useEffect(() => attachEditorKeymap(store), [store]);
+    useEffect(() => {
+      if (readOnly) return;
+      return attachEditorKeymap(store);
+    }, [store, readOnly]);
 
     useEffect(() => {
       return () => {
@@ -292,7 +324,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       panRef.current = null;
       setIsPanning(false);
 
-      if (!pan.moved) {
+      if (!pan.moved && !readOnly) {
         store.getState().select([]);
       }
     };
@@ -302,7 +334,24 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       node: LayoutNode,
     ) => {
       if (event.button !== 0) return;
+      if (readOnly) return;
       event.stopPropagation();
+
+      if (relationshipMode) {
+        event.preventDefault();
+
+        if (!relationshipSourceId) {
+          setRelationshipSourceId(node.id);
+          store.getState().selectOnly(node.id);
+        } else if (relationshipSourceId !== node.id) {
+          onRelationshipPick?.(relationshipSourceId, node.id);
+          setRelationshipSourceId(null);
+        } else {
+          setRelationshipSourceId(null);
+          store.getState().select([]);
+        }
+        return;
+      }
 
       if (editingId === node.id || dragCleanupRef.current) return;
 
@@ -408,6 +457,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     };
 
     const handleNodeDoubleClick = (node: LayoutNode) => {
+      if (readOnly) return;
       store.getState().beginEdit(node.id);
     };
 
@@ -454,31 +504,49 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
           }}
         >
-          <EdgeLayer sheet={sheet} layout={layout} theme={theme} />
+          <EdgeLayer
+            sheet={sheet}
+            layout={layout}
+            theme={theme}
+            onRelationshipClick={readOnly ? undefined : onRelationshipClick}
+            onSummaryClick={readOnly ? undefined : onSummaryClick}
+            onBoundaryClick={readOnly ? undefined : onBoundaryClick}
+          />
           <NodeLayer
             layout={layout}
             theme={theme}
-            selectedIds={selectedIds}
-            editingId={editingId}
+            selectedIds={readOnly ? [] : selectedIds}
+            editingId={readOnly ? null : editingId}
             draggingId={draggingId}
+            imageBasePath={imageBasePath}
             onMeasure={registerSize}
-            onNodePointerDown={handleNodePointerDown}
-            onNodeDoubleClick={handleNodeDoubleClick}
-            onToggleCollapse={(node) => toggleCollapsed(store, node.id)}
+            onNodePointerDown={
+              readOnly ? undefined : handleNodePointerDown
+            }
+            onNodeDoubleClick={
+              readOnly ? undefined : handleNodeDoubleClick
+            }
+            onToggleCollapse={
+              readOnly
+                ? undefined
+                : (node) => toggleCollapsed(store, node.id)
+            }
           />
           <DropIndicator
             layout={layout}
             theme={theme}
             target={draggingId ? dropTarget : null}
           />
-          <SelectionOverlay
-            layout={layout}
-            selectedId={selectedId}
-            editing={editingId !== null}
-            onAddChild={handleAddChild}
-            onAddSibling={handleAddSibling}
-          />
-          {editorNode && editingId ? (
+          {!readOnly ? (
+            <SelectionOverlay
+              layout={layout}
+              selectedId={selectedId}
+              editing={editingId !== null}
+              onAddChild={handleAddChild}
+              onAddSibling={handleAddSibling}
+            />
+          ) : null}
+          {!readOnly && editorNode && editingId ? (
             <InlineEditor
               key={editingId}
               node={editorNode}

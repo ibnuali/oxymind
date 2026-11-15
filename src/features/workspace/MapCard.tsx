@@ -179,7 +179,11 @@ export function MapCard({
         onKeyDown={handleKeyDown}
         className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dash-border bg-dash-card/50 px-3 py-2 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"
       >
-        <MapThumbnail seed={map.id} className="h-12 w-20 shrink-0" />
+        <MapThumbnail
+          seed={map.id}
+          src={map.thumbnailUrl}
+          className="h-12 w-20 shrink-0"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-[13px] font-medium text-dash-text">
@@ -206,7 +210,11 @@ export function MapCard({
       onKeyDown={handleKeyDown}
       className="group cursor-pointer rounded-xl border border-dash-border bg-dash-card/50 p-2.5 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"
     >
-      <MapThumbnail seed={map.id} className="aspect-[16/9] w-full" />
+      <MapThumbnail
+        seed={map.id}
+        src={map.thumbnailUrl}
+        className="aspect-[16/9] w-full"
+      />
       <div className="flex items-start justify-between gap-1 px-1 pt-2.5 pb-1">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">

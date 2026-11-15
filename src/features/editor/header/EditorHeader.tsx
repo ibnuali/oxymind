@@ -24,9 +24,19 @@ import {
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useClickOutside } from "@/lib/useClickOutside";
 import { cn } from "@/lib/utils";
+import type { ExportFormat } from "../export/exporters";
 
 export type EditorPanel = "markers" | "style" | "note" | "outliner";
+
+const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
+  { format: "png", label: "PNG image" },
+  { format: "svg", label: "SVG vector" },
+  { format: "markdown", label: "Markdown" },
+  { format: "json", label: "JSON document" },
+  { format: "print", label: "Print…" },
+];
 
 function ToolbarButton({
   label,
@@ -74,6 +84,12 @@ export function EditorHeader({
   activePanel,
   onInsertImage,
   imageUploading = false,
+  onRelationship,
+  relationshipMode = false,
+  onSummary,
+  onBoundary,
+  onShare,
+  onExport,
 }: {
   title: string;
   starred?: boolean;
@@ -83,8 +99,19 @@ export function EditorHeader({
   activePanel?: EditorPanel | null;
   onInsertImage?: () => void;
   imageUploading?: boolean;
+  onRelationship?: () => void;
+  relationshipMode?: boolean;
+  onSummary?: () => void;
+  onBoundary?: () => void;
+  onShare?: () => void;
+  onExport?: (format: ExportFormat) => void;
 }) {
   const [localStarred, setLocalStarred] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useClickOutside<HTMLDivElement>(
+    () => setExportOpen(false),
+    exportOpen,
+  );
   const isStarred = starred ?? localStarred;
 
   const toggleStar = () => {
@@ -142,10 +169,14 @@ export function EditorHeader({
       </div>
 
       <div className="hidden items-center gap-0.5 xl:flex">
-        <ToolbarButton label="Relationship" disabled>
+        <ToolbarButton
+          label="Relationship"
+          active={relationshipMode}
+          onClick={onRelationship}
+        >
           <Workflow className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Boundary" disabled>
+        <ToolbarButton label="Boundary" onClick={onBoundary}>
           <Frame className="size-4" />
         </ToolbarButton>
         <ToolbarButton
@@ -162,7 +193,7 @@ export function EditorHeader({
         >
           <Palette className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Summary" disabled>
+        <ToolbarButton label="Summary" onClick={onSummary}>
           <AlignLeft className="size-4" />
         </ToolbarButton>
         <span className="mx-1 h-4 w-px bg-chrome-border" />
@@ -198,7 +229,12 @@ export function EditorHeader({
         <span className="mr-1 flex size-7 items-center justify-center rounded-full bg-gradient-to-br from-brand to-brand-strong text-[10px] font-semibold text-white">
           OX
         </span>
-        <Button size="sm" disabled title="Sharing arrives in a later phase">
+        <Button
+          size="sm"
+          disabled={!onShare}
+          onClick={onShare}
+          title="Share map"
+        >
           <Share2 className="size-3.5" />
           Share
         </Button>
@@ -209,9 +245,33 @@ export function EditorHeader({
           <IconButton label="Present" disabled>
             <Play className="size-4" />
           </IconButton>
-          <IconButton label="Export" disabled>
-            <Download className="size-4" />
-          </IconButton>
+          <div ref={exportRef} className="relative">
+            <IconButton
+              label="Export"
+              aria-expanded={exportOpen}
+              disabled={!onExport}
+              onClick={() => setExportOpen((value) => !value)}
+            >
+              <Download className="size-4" />
+            </IconButton>
+            {exportOpen ? (
+              <div className="absolute right-0 top-full z-40 mt-1 w-44 rounded-xl border border-chrome-border bg-white p-1.5 shadow-[0_18px_45px_rgba(16,16,20,0.18)]">
+                {EXPORT_OPTIONS.map((option) => (
+                  <button
+                    key={option.format}
+                    type="button"
+                    onClick={() => {
+                      setExportOpen(false);
+                      onExport?.(option.format);
+                    }}
+                    className="flex h-8 w-full items-center rounded-md px-2 text-left text-[12px] text-chrome-text transition-colors hover:bg-chrome-hover"
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
           <IconButton label="Search in map" disabled>
             <Search className="size-4" />
           </IconButton>

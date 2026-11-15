@@ -4,6 +4,7 @@ import { ApiError, apiErrorResponse } from "./lib/http";
 import authRoutes from "./routes/auth";
 import fileRoutes from "./routes/files";
 import mapRoutes from "./routes/maps";
+import shareRoutes from "./routes/share";
 
 const app = new Hono<AppContext>();
 
@@ -55,6 +56,7 @@ app.get("/api/health", (context) =>
 app.route("/api/auth", authRoutes);
 app.route("/api/maps", mapRoutes);
 app.route("/api/files", fileRoutes);
+app.route("/api/share", shareRoutes);
 
 app.notFound((context) =>
   context.json(

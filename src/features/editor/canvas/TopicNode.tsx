@@ -26,7 +26,6 @@ import {
 } from "@shared/layout";
 import type { Theme } from "@shared/themes";
 import { BrandMark } from "@/components/BrandMark";
-import { fileUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { MarkerBadge } from "./MarkerBadge";
 
@@ -65,7 +64,13 @@ function TopicMarkers({ node }: { node: LayoutNode }) {
   );
 }
 
-function TopicImage({ topic }: { topic: Topic }) {
+function TopicImage({
+  topic,
+  imageBasePath,
+}: {
+  topic: Topic;
+  imageBasePath: string;
+}) {
   if (!topic.image) return null;
 
   const width =
@@ -74,7 +79,7 @@ function TopicImage({ topic }: { topic: Topic }) {
 
   return (
     <img
-      src={fileUrl(topic.image.key)}
+      src={`${imageBasePath}${topic.image.key}`}
       alt=""
       draggable={false}
       loading="lazy"
@@ -88,10 +93,12 @@ function TopicContent({
   node,
   theme,
   underline,
+  imageBasePath,
 }: {
   node: LayoutNode;
   theme: Theme;
   underline: boolean;
+  imageBasePath: string;
 }) {
   const topic = node.topic;
   const label = topic.text || "\u00a0";
@@ -136,7 +143,7 @@ function TopicContent({
           </button>
         ) : null}
       </span>
-      <TopicImage topic={topic} />
+      <TopicImage topic={topic} imageBasePath={imageBasePath} />
     </span>
   );
 }
@@ -189,6 +196,7 @@ export interface TopicNodeProps {
   selected?: boolean;
   hidden?: boolean;
   dragging?: boolean;
+  imageBasePath?: string;
   onMeasure: (id: string, size: Size) => void;
   onPointerDown?: (
     event: ReactPointerEvent<HTMLDivElement>,
@@ -204,6 +212,7 @@ export function TopicNode({
   selected = false,
   hidden = false,
   dragging = false,
+  imageBasePath = "/api/files/",
   onMeasure,
   onPointerDown,
   onDoubleClick,
@@ -354,7 +363,12 @@ export function TopicNode({
         onPointerDown={handlePointerDown}
         onDoubleClick={handleDoubleClick}
       >
-        <TopicContent node={node} theme={theme} underline={false} />
+        <TopicContent
+          node={node}
+          theme={theme}
+          underline={false}
+          imageBasePath={imageBasePath}
+        />
         <CollapseToggle
           node={node}
           selected={selected}
@@ -386,7 +400,12 @@ export function TopicNode({
       onPointerDown={handlePointerDown}
       onDoubleClick={handleDoubleClick}
     >
-      <TopicContent node={node} theme={theme} underline={underline} />
+      <TopicContent
+        node={node}
+        theme={theme}
+        underline={underline}
+        imageBasePath={imageBasePath}
+      />
       <CollapseToggle
         node={node}
         selected={selected}

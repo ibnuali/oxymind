@@ -7,9 +7,12 @@ import {
 } from "@shared/doc";
 import { findTopic, walk } from "@shared/tree";
 import {
+  addBoundary,
   addChild,
+  addRelationship,
   addSheet,
   addSibling,
+  addSummary,
   copySelection,
   deleteSelection,
   dropTopic,
@@ -18,6 +21,9 @@ import {
   navigate,
   outdent,
   pasteClipboard,
+  removeBoundary,
+  removeRelationship,
+  removeSummary,
   selectAllSiblings,
   setAllCollapsed,
   setDocTheme,
@@ -28,6 +34,9 @@ import {
   setTopicText,
   toggleCollapsed,
   toggleMarker,
+  updateBoundaryLabel,
+  updateRelationshipLabel,
+  updateSummaryText,
   updateTopicStyle,
 } from "@/features/editor/actions";
 import { createEditorStore } from "@/features/editor/store";
@@ -361,5 +370,69 @@ describe("rich topic properties", () => {
 
     setAllCollapsed(store, false);
     expect(findTopic(rootOf(store), "root")?.collapsed).toBeUndefined();
+  });
+});
+
+describe("annotations", () => {
+  it("adds, labels, and removes relationships", () => {
+    const store = createEditorStore(
+      docWith(node("root", [node("a"), node("b")])),
+    );
+
+    const id = addRelationship(store, "a", "b");
+    expect(id).toBeDefined();
+    expect(store.getState().doc.sheets[0]?.relationships).toHaveLength(1);
+
+    expect(addRelationship(store, "a", "b")).toBe(id);
+    expect(addRelationship(store, "a", "a")).toBeUndefined();
+
+    updateRelationshipLabel(store, id!, "Blocks");
+    expect(
+      store.getState().doc.sheets[0]?.relationships[0]?.label,
+    ).toBe("Blocks");
+
+    removeRelationship(store, id!);
+    expect(store.getState().doc.sheets[0]?.relationships).toHaveLength(0);
+  });
+
+  it("adds summaries only for children of the parent", () => {
+    const store = createEditorStore(
+      docWith(node("root", [node("a", [node("a1"), node("a2")]), node("b")])),
+    );
+
+    const id = addSummary(store, "a", ["a1", "a2", "b"], "Key points");
+    expect(id).toBeDefined();
+    const summary = store.getState().doc.sheets[0]?.summaries[0];
+    expect(summary?.childIds).toEqual(["a1", "a2"]);
+    expect(summary?.text).toBe("Key points");
+
+    expect(addSummary(store, "a", ["b"])).toBeUndefined();
+
+    updateSummaryText(store, id!, "Takeaways");
+    expect(
+      store.getState().doc.sheets[0]?.summaries[0]?.text,
+    ).toBe("Takeaways");
+
+    removeSummary(store, id!);
+    expect(store.getState().doc.sheets[0]?.summaries).toHaveLength(0);
+  });
+
+  it("adds and labels one boundary per topic", () => {
+    const store = createEditorStore(
+      docWith(node("root", [node("a", [node("a1")])])),
+    );
+
+    const id = addBoundary(store, "a");
+    expect(id).toBeDefined();
+    expect(store.getState().doc.sheets[0]?.boundaries).toHaveLength(1);
+    expect(addBoundary(store, "a")).toBe(id);
+
+    updateBoundaryLabel(store, id!, "Phase 1");
+    expect(
+      store.getState().doc.sheets[0]?.boundaries[0]?.label,
+    ).toBe("Phase 1");
+
+    removeBoundary(store, id!);
+    expect(store.getState().doc.sheets[0]?.boundaries).toHaveLength(0);
   });
 });

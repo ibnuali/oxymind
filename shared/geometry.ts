@@ -1,6 +1,7 @@
 import type { Sheet, Side } from "./doc";
 import type { LayoutNode, LayoutResult } from "./layout";
 import { TRUNK_OFFSET } from "./layout";
+import { collectIds } from "./tree";
 
 export interface Point {
   x: number;
@@ -39,6 +40,15 @@ export interface RelationshipGeometry {
   start: Point;
   end: Point;
   labelPosition: Point;
+}
+
+export interface BoundaryGeometry {
+  id: string;
+  label?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 function centerY(node: LayoutNode): number {
@@ -236,6 +246,39 @@ export function buildSummaryGeometry(
   }
 
   return summaries;
+}
+
+export function buildBoundaryGeometry(
+  sheet: Sheet,
+  layout: LayoutResult,
+): BoundaryGeometry[] {
+  const boundaries: BoundaryGeometry[] = [];
+
+  for (const boundary of sheet.boundaries) {
+    const anchor = layout.nodes.get(boundary.topicId);
+    if (!anchor) continue;
+
+    const subtreeIds = new Set(collectIds(anchor.topic));
+    const nodes = layout.order.filter((node) => subtreeIds.has(node.id));
+    if (nodes.length === 0) continue;
+
+    const padding = 18;
+    const minX = Math.min(...nodes.map((node) => node.x));
+    const minY = Math.min(...nodes.map((node) => node.y));
+    const maxX = Math.max(...nodes.map((node) => node.x + node.w));
+    const maxY = Math.max(...nodes.map((node) => node.y + node.h));
+
+    boundaries.push({
+      id: boundary.id,
+      label: boundary.label,
+      x: minX - padding,
+      y: minY - padding,
+      w: maxX - minX + padding * 2,
+      h: maxY - minY + padding * 2,
+    });
+  }
+
+  return boundaries;
 }
 
 export function buildRelationshipGeometry(

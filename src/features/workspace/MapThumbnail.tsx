@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const ACCENTS = ["#7c5cff", "#3b82f6", "#22c55e", "#f59e0b", "#ec4899"];
@@ -13,13 +14,20 @@ function accentFor(seed: string): string {
 export function MapThumbnail({
   seed,
   accent,
+  src,
   className,
 }: {
   seed: string;
   accent?: string;
+  src?: string | null;
   className?: string;
 }) {
   const color = accent ?? accentFor(seed);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   return (
     <div
@@ -29,7 +37,16 @@ export function MapThumbnail({
       )}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 320 180" className="h-full w-full">
+      {src && !failed ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <svg viewBox="0 0 320 180" className="h-full w-full">
         <rect width="320" height="180" fill="#fbfbfd" />
         <path
           d="M78 90 C112 90 112 48 150 48"
@@ -125,6 +142,7 @@ export function MapThumbnail({
           />
         ))}
       </svg>
+      )}
     </div>
   );
 }

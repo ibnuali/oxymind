@@ -9,6 +9,7 @@ export interface NodeLayerProps {
   selectedIds: string[];
   editingId: string | null;
   draggingId: string | null;
+  imageBasePath?: string;
   onMeasure: (id: string, size: Size) => void;
   onNodePointerDown?: (
     event: ReactPointerEvent<HTMLDivElement>,
@@ -24,6 +25,7 @@ export const NodeLayer = memo(function NodeLayer({
   selectedIds,
   editingId,
   draggingId,
+  imageBasePath,
   onMeasure,
   onNodePointerDown,
   onNodeDoubleClick,
@@ -39,6 +41,7 @@ export const NodeLayer = memo(function NodeLayer({
           selected={selectedIds.includes(node.id)}
           hidden={editingId === node.id}
           dragging={draggingId === node.id}
+          imageBasePath={imageBasePath}
           onMeasure={onMeasure}
           onPointerDown={onNodePointerDown}
           onDoubleClick={onNodeDoubleClick}

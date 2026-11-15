@@ -6,6 +6,7 @@ import EditorPage from "@/features/editor/EditorPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import LoginPage from "@/features/auth/LoginPage";
 import RegisterPage from "@/features/auth/RegisterPage";
+import SharePage from "@/features/share/SharePage";
 
 const WorkspacePage = lazy(
   () => import("@/features/workspace/WorkspacePage"),
@@ -22,6 +23,7 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/s/:token" element={<SharePage />} />
 
           <Route
             path="/"
