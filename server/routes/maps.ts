@@ -1,3 +1,5 @@
+import { listMaps } from "../lib/mapListing";
+import { bulkMaps, bulkSchema, withMapTags } from "../lib/workspace";
 import { saveMapRevision } from "../lib/mapVersions";
 import { remapDocIds } from "../../shared/import";
 import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
@@ -18,51 +20,13 @@ import { IMAGE_EXTENSIONS, matchesImageSignature } from "../lib/images";
 import { deleteMapObjects } from "../lib/storage";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
-import {
-  insertMapStatement,
-  toApiMap,
-  toApiMapSummary,
-  type MapRow,
-} from "../lib/maps";
+import { insertMapStatement, toApiMap, type MapRow } from "../lib/maps";
 import {
   createMapSchema,
   importMapSchema,
   updateMapSchema,
 } from "../lib/validate";
 import { requireUser } from "../middleware/auth";
-
-type Filter = "recent" | "all" | "starred" | "shared" | "trash";
-type Sort = "recent" | "created" | "title";
-
-const FILTERS = new Set<Filter>([
-  "recent",
-  "all",
-  "starred",
-  "shared",
-  "trash",
-]);
-const SORTS = new Set<Sort>(["recent", "created", "title"]);
-
-function normalizeFilter(value: string | undefined): Filter {
-  return value && FILTERS.has(value as Filter) ? (value as Filter) : "recent";
-}
-
-function normalizeSort(value: string | undefined): Sort {
-  return value && SORTS.has(value as Sort) ? (value as Sort) : "recent";
-}
-
-function orderClause(filter: Filter, sort: Sort): string {
-  if (filter === "trash" && sort === "recent") return "trashed_at DESC";
-  switch (sort) {
-    case "title":
-      return "title COLLATE NOCASE ASC";
-    case "created":
-      return "created_at DESC";
-    case "recent":
-    default:
-      return "COALESCE(last_opened_at, updated_at) DESC";
-  }
-}
 
 const maps = new Hono<AppContext>();
 
@@ -71,40 +35,27 @@ const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 maps.use("*", requireUser);
 
-maps.get("/", async (context) => {
-  const user = context.get("user");
-  const filter = normalizeFilter(context.req.query("filter"));
-  const sort = normalizeSort(context.req.query("sort"));
-  const query = (context.req.query("q") ?? "").trim().slice(0, 100);
-
-  const conditions = ["owner_id = ?"];
-  const bindings: unknown[] = [user.id];
-
-  if (filter === "trash") {
-    conditions.push("trashed_at IS NOT NULL");
-  } else {
-    conditions.push("trashed_at IS NULL");
-  }
-
-  if (filter === "starred") conditions.push("starred = 1");
-  if (filter === "shared") conditions.push("share_token IS NOT NULL");
-
-  if (query) {
-    conditions.push("title LIKE ? COLLATE NOCASE");
-    bindings.push(`%${query}%`);
-  }
-
-  const rows = await all<MapRow>(
-    context.env.DB,
-    `SELECT * FROM maps
-     WHERE ${conditions.join(" AND ")}
-     ORDER BY ${orderClause(filter, sort)}
-     LIMIT 200`,
-    ...bindings,
+maps.get("/", async (c) => {
+  const query = c.req.query();
+  return c.json(
+    await listMaps(c.env.DB, c.get("user").id, {
+      filter: (query.filter ??
+        "recent") as import("../../shared/workspace").MapFilter,
+      sort: (query.sort ??
+        "recent") as import("../../shared/workspace").MapSort,
+      q: query.q,
+      folderId: query.folderId,
+      tagIds: c.req.queries("tagId"),
+      cursor: query.cursor,
+      limit: query.limit === undefined ? undefined : Number(query.limit),
+    }),
   );
-
-  return context.json({ maps: rows.map(toApiMapSummary) });
 });
+maps.post("/bulk", async (c) =>
+  c.json(
+    await bulkMaps(c.env.DB, c.get("user").id, await parseBody(c, bulkSchema)),
+  ),
+);
 
 maps.post("/", async (context) => {
   const user = context.get("user");
@@ -132,7 +83,10 @@ maps.post("/", async (context) => {
     throw new ApiError(500, "MAP_CREATE_FAILED", "Map could not be created");
   }
 
-  return context.json({ map: toApiMap(row) }, 201);
+  return context.json(
+    { map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!) },
+    201,
+  );
 });
 
 maps.post("/import", async (context) => {
@@ -295,7 +249,9 @@ maps.get("/:id", async (context) => {
     .run();
 
   row.last_opened_at = now;
-  return context.json({ map: toApiMap(row) });
+  return context.json({
+    map: toApiMap((await withMapTags(context.env.DB, user.id, [row]))[0]!),
+  });
 });
 
 maps.patch("/:id", async (context) => {
@@ -503,6 +459,12 @@ maps.post("/:id/duplicate", async (context) => {
         doc: duplicate,
         now,
       }),
+      context.env.DB.prepare(
+        `UPDATE maps SET folder_id=(SELECT f.id FROM maps s JOIN folders f ON f.id=s.folder_id AND f.owner_id=s.owner_id WHERE s.id=? AND s.owner_id=?) WHERE id=? AND owner_id=?`,
+      ).bind(id, user.id, newMapId, user.id),
+      context.env.DB.prepare(
+        `INSERT INTO map_tags(map_id,tag_id) SELECT ?,mt.tag_id FROM map_tags mt JOIN tags t ON t.id=mt.tag_id AND t.owner_id=? JOIN maps s ON s.id=mt.map_id AND s.owner_id=? WHERE mt.map_id=?`,
+      ).bind(newMapId, user.id, user.id, id),
       ...cloned.attachments.map((a) =>
         attachmentStatement(context.env.DB, newMapId, a),
       ),
@@ -527,7 +489,14 @@ maps.post("/:id/duplicate", async (context) => {
     );
   }
 
-  return context.json({ map: toApiMap(created) }, 201);
+  return context.json(
+    {
+      map: toApiMap(
+        (await withMapTags(context.env.DB, user.id, [created]))[0]!,
+      ),
+    },
+    201,
+  );
 });
 
 maps.delete("/:id", async (context) => {

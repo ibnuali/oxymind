@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type KeyboardEvent } from "react";
+import { useState, type ComponentType } from "react";
 import {
   Copy,
   Ellipsis,
@@ -18,6 +18,10 @@ export interface MapCardProps {
   map: MapSummary;
   view: "grid" | "list";
   mode: "active" | "trash";
+  selected: boolean;
+  selectionDisabled: boolean;
+  onToggleSelection: () => void;
+  onOrganize: () => void;
   onOpen: () => void;
   onRename: () => void;
   onDuplicate: () => void;
@@ -60,6 +64,10 @@ export function MapCard({
   view,
   mode,
   onOpen,
+  selected,
+  selectionDisabled,
+  onToggleSelection,
+  onOrganize,
   onRename,
   onDuplicate,
   onStar,
@@ -73,15 +81,13 @@ export function MapCard({
     menuOpen,
   );
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      if (mode === "active") onOpen();
-    }
-  };
-
   const menu = (
-    <div ref={menuRef} className="relative" onClick={(event) => event.stopPropagation()}>
+    <div
+      ref={menuRef}
+      className="relative"
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
       <button
         type="button"
         aria-label="Map actions"
@@ -110,6 +116,14 @@ export function MapCard({
                 onSelect={() => {
                   setMenuOpen(false);
                   onRename();
+                }}
+              />
+              <MenuItem
+                icon={Pencil}
+                label="Move / edit tags"
+                onSelect={() => {
+                  setMenuOpen(false);
+                  onOrganize();
                 }}
               />
               <MenuItem
@@ -166,6 +180,27 @@ export function MapCard({
     </div>
   );
 
+  const checkbox = (
+    <label
+      className="inline-flex items-center gap-1 text-xs text-dash-muted"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <input
+        type="checkbox"
+        aria-label={`Select ${map.title}`}
+        checked={selected}
+        disabled={selectionDisabled}
+        onChange={onToggleSelection}
+      />
+      Select
+    </label>
+  );
+  const labels = map.tags.length ? (
+    <p className="mt-1 truncate text-xs text-dash-muted">
+      {map.tags.map((t) => t.name).join(" · ")}
+    </p>
+  ) : null;
   const star = map.starred ? (
     <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
   ) : null;
@@ -173,15 +208,14 @@ export function MapCard({
   if (view === "list") {
     return (
       <div
-        role="button"
-        tabIndex={0}
+        role="group"
         aria-label={
           mode === "trash" ? `${map.title}, deleted` : `Open ${map.title}`
         }
         onClick={mode === "active" ? onOpen : undefined}
-        onKeyDown={handleKeyDown}
         className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dash-border bg-dash-card/50 px-3 py-2 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"
       >
+        {checkbox}
         <MapThumbnail
           seed={map.id}
           src={map.thumbnailUrl}
@@ -189,11 +223,20 @@ export function MapCard({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-dash-text">
+            <button
+              type="button"
+              disabled={mode === "trash"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+              className="truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
+            >
               {map.title}
-            </span>
+            </button>
             {star}
           </div>
+          {labels}
           <p className="mt-0.5 text-[11px] text-dash-muted">
             {mode === "trash"
               ? `Deleted ${relativeTime(map.trashedAt)}`
@@ -207,15 +250,14 @@ export function MapCard({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
+      role="group"
       aria-label={
         mode === "trash" ? `${map.title}, deleted` : `Open ${map.title}`
       }
       onClick={mode === "active" ? onOpen : undefined}
-      onKeyDown={handleKeyDown}
       className="group cursor-pointer rounded-xl border border-dash-border bg-dash-card/50 p-2.5 transition-colors hover:border-[#3a3a42] hover:bg-dash-card"
     >
+      {checkbox}
       <MapThumbnail
         seed={map.id}
         src={map.thumbnailUrl}
@@ -224,11 +266,20 @@ export function MapCard({
       <div className="flex items-start justify-between gap-1 px-1 pt-2.5 pb-1">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-dash-text">
+            <button
+              type="button"
+              disabled={mode === "trash"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpen();
+              }}
+              className="truncate text-left text-[13px] font-medium text-dash-text focus-visible:outline-2 focus-visible:outline-brand"
+            >
               {map.title}
-            </span>
+            </button>
             {star}
           </div>
+          {labels}
           <p className="mt-0.5 truncate text-[11px] text-dash-muted">
             {mode === "trash"
               ? `Deleted ${relativeTime(map.trashedAt)}`

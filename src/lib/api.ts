@@ -8,17 +8,15 @@ export interface User {
   createdAt: number;
 }
 
-export interface MapSummary {
-  id: string;
-  title: string;
-  starred: boolean;
-  trashedAt: number | null;
-  version: number;
-  createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  thumbnailUrl: string | null;
-}
+export type { MapSummary, MapFilter, MapSort } from "@shared/workspace";
+import type {
+  MapSummary,
+  MapListInput,
+  MapPage,
+  BulkInput,
+  Folder,
+  Tag,
+} from "@shared/workspace";
 
 export interface VersionSummary {
   id: string;
@@ -39,9 +37,6 @@ export interface SharedMap {
   updatedAt: number;
   doc: Doc;
 }
-
-export type MapFilter = "recent" | "all" | "starred" | "shared" | "trash";
-export type MapSort = "recent" | "created" | "title";
 
 export interface MapUpdateInput {
   title?: string;
@@ -106,7 +101,28 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
+function metadataApi<T>(kind: "folders" | "tags") {
+  return {
+    list: () => request<Record<typeof kind, T[]>>(`/api/${kind}`),
+    create: (name: string) =>
+      request<unknown>(`/api/${kind}`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }),
+    rename: (id: string, name: string) =>
+      request<unknown>(`/api/${kind}/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      }),
+    delete: (id: string) =>
+      request<void>(`/api/${kind}/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+  };
+}
 export const api = {
+  folders: metadataApi<Folder>("folders"),
+  tags: metadataApi<Tag>("tags"),
   auth: {
     config: () =>
       request<{ turnstileSiteKey: string | null }>("/api/auth/config"),
@@ -159,14 +175,22 @@ export const api = {
           signal: AbortSignal.timeout(30_000),
         },
       ),
-    list: (input: { filter: MapFilter; q?: string; sort: MapSort }) => {
+    bulk: (input: BulkInput) =>
+      request<{ updatedIds: string[] }>("/api/maps/bulk", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    list: (input: MapListInput) => {
       const params = new URLSearchParams({
         filter: input.filter,
         sort: input.sort,
       });
       if (input.q) params.set("q", input.q);
-
-      return request<{ maps: MapSummary[] }>(`/api/maps?${params.toString()}`);
+      if (input.folderId) params.set("folderId", input.folderId);
+      for (const id of input.tagIds ?? []) params.append("tagId", id);
+      if (input.cursor) params.set("cursor", input.cursor);
+      if (input.limit !== undefined) params.set("limit", String(input.limit));
+      return request<MapPage>(`/api/maps?${params.toString()}`);
     },
     get: (id: string) =>
       request<{ map: MapDetail }>(`/api/maps/${encodeURIComponent(id)}`),
