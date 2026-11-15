@@ -4,8 +4,8 @@ Tanggal: 2026-11-16. Base implementasi: `3dafa7c16488ec5f213e9d323f4c507b09c5288
 Checkout: `/home/ogut/.t3/worktrees/oxymind/t3-051d9819-c1ff018dbb509d83`.
 Branch: `feat/phase-11-mobile-usability-1`. Executor: Sol 6.1 medium, berurutan tanpa child agent.
 
-Status: **implementasi lokal enam task tersedia untuk review parent; belum release-ready**.
-Review independen akhir belum dilakukan oleh executor dan tetap milik parent.
+Status: **implementasi lokal dan review independen selesai; tiga temuan Important diperbaiki parent; belum release-ready**.
+Review menilai head `a66a05f`; perbaikan diverifikasi parent dengan tes regresi (tanpa review kedua).
 Gate perangkat nyata dan sebagian browser di bawah masih **PENDING**.
 
 ## Perilaku yang berubah
@@ -118,7 +118,7 @@ dipertahankan. Geometri screenshot/viewport bukan bukti safe-area atau keyboard 
 | Native file picker, download/Print/share/captcha | **PENDING** browser/perangkat/live gate terkait |
 | Latensi load/pan/edit, crash/hang50/800/5000 topic dan depth64 pada kedua perangkat | **PENDING**; fixture valid, tidak mengarang timing/FPS |
 | Usability berbasis tugas dengan pengguna nyata | **PENDING**; tidak dilakukan studi pengguna. Sintetis select→Edit→Save adalah3 aksi di luar mengetik, bukan hasil studi. |
-| Review independen seluruh branch | **PENDING parent**, bukan author self-review |
+| Review independen seluruh branch | Selesai: 0 Critical, 3 Important (diperbaiki), 1 Minor (deferred); lihat tindak lanjut di bawah |
 | Gate produksi/live AI fase sebelumnya | Tetap terpisah/PENDING; tidak diaktifkan |
 
 Tidak ada kegagalan automated yang tersisa setelah rerun. Risiko rilis yang masih
@@ -143,6 +143,63 @@ RED/GREEN dan hasil per task. Ledger dipelihara manual beserta log command; help
 `task-start`/`task-done` skill tidak digunakan (deviasi prosedural, hasil dapat diaudit
 melalui log dan commit). Tes mounted editor juga mengeluarkan diagnostic fallback
 JSDOM Canvas getContext unavailable; geometri/native keyboard tetap memakai gate
-terpisah. Tidak ada deferred minor hasil independent review
-karena review tersebut belum dijalankan. Parent harus menilai seluruh diff dari
-base di atas, termasuk perubahan susunan desktop dan batas bukti browser.
+terpisah. Hasil review dan tindak lanjut parent dicatat di bawah; hasil automated executor di atas adalah bukti historis sebelum perbaikan review.
+
+
+## Review independen dan tindak lanjut parent
+
+Reviewer GPT-6-astra high memeriksa seluruh diff `3dafa7c..a66a05f`, desain/rencana,
+integrasi terkait dan bukti; rerun `test:phase11` 53/53. Verdict pada head tersebut
+adalah **belum layak integrasi lokal**, dengan tiga Important dan satu Minor.
+Parent memperbaiki tiga Important dalam satu pass; tidak mengklaim reviewer telah
+menyetujui patch lanjutan atau menjalankan review kedua.
+
+- **Urutan overlay:** panel docked yang berubah menjadi modal tidak lagi mengambil
+  posisi teratas dari dialog yang sudah terbuka. Urutan buka dipertahankan, z-index
+  mengikuti urutan tersebut, dan pelepasan overlay bawah tidak memindahkan fokus.
+  Tes mencakup dua arah breakpoint, Escape, focus restoration dan scroll cleanup.
+- **Tautan topic:** tap sentuh yang sah mengaktifkan kontrol link tepat sekali pada
+  pointerup, termasuk shared viewer. Click kompatibilitas tetap ditekan; pan, pinch
+  dan cancel tidak membuka link atau mengubah Doc/history.
+- **Pointer tambahan:** drag mouse/pen yang aktif dibatalkan ketika pointer ID lain
+  masuk, termasuk pen. Listener dibersihkan tanpa menjalankan drop.
+
+Tes baru mula-mula gagal 5 kasus /22 lulus: dua mode link, pointer mouse/pen kedua,
+dan fokus overlay. Setelah perbaikan, dua file tersebut lulus **27/27**.
+Tes negatif touch/pan/pinch/cancel yang sudah benar tetap dipertahankan.
+
+**Minor deferred:** fokus awal editor teks masih ke tombol Close, bukan textarea;
+pengguna perlu menyentuh textarea. Dukungan initial-focus eksplisit menjadi
+tindak lanjut, dan pembukaan keyboard native belum diverifikasi.
+
+**Keputusan parent:** More desktop dipertahankan dengan biaya interaksi tambahan;
+ketersediaan fungsi tidak dianggap bukti usability setara. Toolbar coarse tetap
+dipertahankan agar aksi sentuh terlihat. Ledger manual diterima sebagai deviasi
+prosedural yang dapat diaudit. Seluruh kondisi yang tidak dinilai reviewer
+(native keyboard/IME/rotation, WebKit/iOS/Android, safe area, zoom200%, native focus,
+captcha/file/download/Print, konten panjang/50 sheet/depth64/800–5000 topic, performa
+perangkat, networking produksi/live AI dan usability nyata) tetap berada pada gate
+PENDING yang relevan, bukan dianggap lulus. **Task11.6 belum memenuhi acceptance
+penuh**. Tidak ada merge, push atau deployment.
+
+### Verifikasi parent setelah perbaikan
+
+Semua command berikut dijalankan berurutan pada source hasil perbaikan, exit **0**:
+
+| Command | Hasil |
+| --- | --- |
+| `bun run test:phase11` | **62/62**, 9 file |
+| `bun run test` | **384/384**, 55 file |
+| `bun run typecheck` | Web/server/Alchemy lulus |
+| `bun run build` | Lulus, main chunk **585.21 kB**, gzip **181.18 kB**; warning >500 kB tetap |
+| `bun run smoke:import` | **6/6** |
+| `bun run smoke:recovery` | **51/51** |
+| `bun run smoke:workspace` | **33/33** |
+| `bun run smoke:ai` | **70/70**, fake provider |
+| `git diff --check` | Lulus |
+
+Log sesi parent: `/tmp/phase11-review-red.log`, `/tmp/phase11-review-green.log`,
+`/tmp/phase11-parent-final-*.log` (artefak sementara lokal, bukan bukti perangkat).
+Tidak ada kegagalan atau retry pada matrix final parent. Penilaian parent sesudah
+perbaikan: tiga blocker review telah ditangani dan gate automated lokal lulus;
+release tetap menunggu gate native/perangkat di atas.

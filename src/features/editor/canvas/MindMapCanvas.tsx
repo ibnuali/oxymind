@@ -186,6 +186,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     };
     const pickRef = useRef(pickTopic);
     pickRef.current = pickTopic;
+    const touchLink = useRef<HTMLElement | null>(null);
     const [touch] = useState(() =>
       createTouchGestureController({
         getViewport: () => viewportRef.current,
@@ -194,6 +195,14 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
           setViewport(next);
         },
         onTap: (point) => {
+          // Activate only a validated tap, during pointerup user activation.
+          // The later compatibility click remains suppressed.
+          const link = touchLink.current;
+          touchLink.current = null;
+          if (link?.isConnected) {
+            link.click();
+            return;
+          }
           const v = viewportRef.current;
           const x = (point.x - v.x) / v.zoom,
             y = (point.y - v.y) / v.zoom;
@@ -394,6 +403,10 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       setDraggingId(null);
       setDropTarget(null);
       panRef.current = null;
+      touchLink.current =
+        touchPointers.current.size === 0
+          ? (event.target as HTMLElement).closest<HTMLElement>("[data-topic-link]")
+          : null;
       touchPointers.current.add(event.pointerId);
       event.currentTarget.setPointerCapture?.(event.pointerId);
       touch.pointerDown(sample(event));
@@ -445,6 +458,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.pointerType === "touch") {
         touch.pointerUp(sample(event));
+        touchLink.current = null;
         touchPointers.current.delete(event.pointerId);
         return;
       }
@@ -581,6 +595,9 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
         };
 
         const cleanup = () => {
+          window.removeEventListener(
+            "pointerdown", handleAdditionalPointerDown, true,
+          );
           window.removeEventListener("pointermove", handleMove);
           window.removeEventListener("pointerup", handleFinish);
           window.removeEventListener("pointercancel", handleCancel);
@@ -610,7 +627,16 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
           setDraggingId(null);
           setDropTarget(null);
         };
+        const handleAdditionalPointerDown = (next: PointerEvent) => {
+          if (next.pointerId === pointerId) return;
+          cleanup();
+          setDraggingId(null);
+          setDropTarget(null);
+        };
         dragCleanupRef.current = cleanup;
+        window.addEventListener(
+          "pointerdown", handleAdditionalPointerDown, true,
+        );
         window.addEventListener("pointermove", handleMove);
         window.addEventListener("pointerup", handleFinish);
         window.addEventListener("pointercancel", handleCancel);

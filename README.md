@@ -438,5 +438,6 @@ Jalankan `bun run test:phase11` untuk sembilan file regresi mobile, lalu seluruh
 suite/typecheck/build dan smoke import/recovery/workspace/AI. Bukti Chromium lokal
 memakai fixture dan emulasi viewport; gate Safari iOS/Chrome Android nyata,
 keyboard/IME native, pinch dan performa perangkat masih **PENDING**. Fase ini belum
-release-ready; review independen akhir dikelola parent. Tidak ada deployment atau
+release-ready. Review independen selesai dan tiga temuan Important telah diperbaiki;
+fokus awal textarea masih menjadi tindak lanjut minor. Tidak ada deployment atau
 aktivasi live AI dalam pekerjaan ini.

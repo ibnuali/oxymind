@@ -137,3 +137,38 @@ it("traps Tab using only visible descendants and handles focus on the panel", ()
   expect(fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true })).toBe(false);
   expect(document.activeElement).toBe(last);
 });
+
+it("preserves dialog order and focus when an underlying panel changes mode", async () => {
+  const parent = vi.fn(), child = vi.fn();
+  const tree = (docked: boolean, childOpen = true) => h("main", null,
+    h(Overlay, { open: true, docked, title: "Note", onClose: parent },
+      h("button", null, "Panel action")),
+    h(Overlay, { open: childOpen, title: "History", onClose: child },
+      h("button", null, "History action")));
+  document.body.style.overflow = "auto";
+  const view = render(tree(true));
+  const historyAction = screen.getByRole("button", { name: "History action" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close History" })));
+  historyAction.focus();
+  view.rerender(tree(false));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(document.activeElement).toBe(historyAction);
+  const historyHost = screen.getByRole("dialog", { name: "History" }).parentElement!.parentElement!;
+  const noteHost = screen.getByRole("dialog", { name: "Note" }).parentElement!.parentElement!;
+  expect(historyHost.inert).toBe(false);
+  expect(noteHost.inert).toBe(true);
+  expect(Number((historyHost.firstElementChild as HTMLElement).style.zIndex))
+    .toBeGreaterThan(Number((noteHost.firstElementChild as HTMLElement).style.zIndex));
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(child).toHaveBeenCalledTimes(1);
+  expect(parent).not.toHaveBeenCalled();
+  view.rerender(tree(true));
+  expect(document.activeElement).toBe(historyAction);
+  view.rerender(tree(false));
+  view.rerender(tree(false, false));
+  expect(screen.getByRole("dialog", { name: "Note" }).contains(document.activeElement)).toBe(true);
+  expect(document.body.style.overflow).toBe("hidden");
+  view.unmount();
+  expect(document.body.style.overflow).toBe("auto");
+  expect(isModalOverlayActive()).toBe(false);
+});

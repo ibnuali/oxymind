@@ -98,7 +98,7 @@ function canvas(readOnly = false) {
         title: "S",
         layout: "unbalanced",
         root: createTopic("Root", { id: "r" }, [
-          createTopic("A", { id: "a" }),
+          createTopic("A", { id: "a", link: "https://example.com" }),
           createTopic("B", { id: "b" }),
         ]),
         relationships: [],
@@ -421,4 +421,41 @@ it("root actions/reorder boundaries and visible relationship Cancel stay safe; s
   expect(store.getState().doc).toBe(doc);
   expect(store.getState().past).toEqual([]);
   dispose();
+});
+
+it.each([false, true])("valid touch opens topic link once, readOnly %s", (readOnly) => {
+  const { surface, store, doc } = canvas(readOnly);
+  const link = screen.getByRole("button", { name: "Open link" });
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  fireEvent.pointerDown(link, { pointerType: "touch", pointerId: 1, clientX: 20, clientY: 20 });
+  fireEvent.pointerUp(surface, { pointerType: "touch", pointerId: 1, clientX: 20, clientY: 20 });
+  fireEvent.click(link, { detail: 1 });
+  expect(open).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank", "noopener,noreferrer");
+  expect(store.getState().doc).toBe(doc);
+  expect(store.getState().past).toHaveLength(0);
+});
+it.each(["pan", "pinch", "cancel"])("%s over a link never opens it", (kind) => {
+  const { surface } = canvas(true);
+  const link = screen.getByRole("button", { name: "Open link" });
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  fireEvent.pointerDown(link, { pointerType: "touch", pointerId: 1, clientX: 20, clientY: 20 });
+  if (kind === "pan") fireEvent.pointerMove(surface, { pointerType: "touch", pointerId: 1, clientX: 60, clientY: 20 });
+  if (kind === "pinch") {
+    fireEvent.pointerDown(surface, { pointerType: "touch", pointerId: 2, clientX: 60, clientY: 20 });
+    fireEvent.pointerUp(surface, { pointerType: "touch", pointerId: 2, clientX: 60, clientY: 20 });
+  }
+  if (kind === "cancel") fireEvent.pointerCancel(surface, { pointerType: "touch", pointerId: 1 });
+  fireEvent.pointerUp(surface, { pointerType: "touch", pointerId: 1, clientX: 20, clientY: 20 });
+  fireEvent.click(link, { detail: 1 });
+  expect(open).not.toHaveBeenCalled();
+});
+it.each(["mouse", "pen", "touch"])("second %s pointer cancels pending mouse drop", async (pointerType) => {
+  const { store, a, b, point, doc } = canvas();
+  fireEvent.pointerDown(a, { pointerId: 1, pointerType: "mouse", button: 0, ...point("a") });
+  fireEvent.pointerMove(window, { pointerId: 1, pointerType: "mouse", ...point("b") });
+  await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  fireEvent.pointerDown(b, { pointerId: 2, pointerType, button: 0, ...point("b") });
+  fireEvent.pointerUp(window, { pointerId: 1, pointerType: "mouse", ...point("b") });
+  expect(store.getState().doc).toBe(doc);
+  expect(store.getState().past).toHaveLength(0);
 });

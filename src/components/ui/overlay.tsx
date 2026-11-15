@@ -3,6 +3,9 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { useVisualViewport } from "@/lib/useVisualViewport";
 const stack: HTMLElement[] = [];
+// Opening order survives docked/modal transitions.
+const openingOrder = new Map<HTMLElement, number>();
+let nextOrder = 0;
 const saved = new Map<HTMLElement, boolean>();
 let overflow = "";
 let observer: MutationObserver | undefined;
@@ -11,6 +14,11 @@ export function isModalOverlayActive() {
 }
 function syncInert() {
   const top = stack.at(-1);
+  stack.forEach((host, index) => {
+    const backdrop = host.firstElementChild;
+    if (backdrop instanceof HTMLElement)
+      backdrop.style.zIndex = String(50 + index);
+  });
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
     if (!saved.has(child)) saved.set(child, child.inert);
@@ -67,6 +75,13 @@ export function Overlay({
   const viewport = useVisualViewport();
   useEffect(() => {
     if (!open) return;
+    openingOrder.set(host, nextOrder++);
+    return () => {
+      openingOrder.delete(host);
+    };
+  }, [open, host]);
+  useEffect(() => {
+    if (!open) return;
     (docked ? dock.current : document.body)?.appendChild(host);
     return () => host.remove();
   }, [open, host, docked]);
@@ -83,6 +98,7 @@ export function Overlay({
       observer.observe(document.body, { childList: true });
     }
     stack.push(host);
+    stack.sort((a, b) => openingOrder.get(a)! - openingOrder.get(b)!);
     syncInert();
     const frame = requestAnimationFrame(() => {
       if (stack.at(-1) === host && panel.current)
@@ -116,8 +132,11 @@ export function Overlay({
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", key, true);
+      const wasTop = stack.at(-1) === host;
       const index = stack.indexOf(host);
       if (index >= 0) stack.splice(index, 1);
+      host.inert = saved.get(host) ?? false;
+      saved.delete(host);
       if (stack.length) syncInert();
       else {
         observer?.disconnect();
@@ -125,12 +144,17 @@ export function Overlay({
         saved.clear();
         document.body.style.overflow = overflow;
       }
+      if (!wasTop) return;
       const fallback =
         stack.at(-1)?.querySelector<HTMLElement>('[role="dialog"]') ??
         document.querySelector<HTMLElement>(
           "main button, main a, button, a[href]",
         );
-      if (previous?.isConnected && !previous.closest("[inert]"))
+      if (
+        previous?.isConnected &&
+        !previous.closest("[inert]") &&
+        (!stack.length || stack.at(-1)!.contains(previous))
+      )
         previous.focus();
       else fallback?.focus();
     };
