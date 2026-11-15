@@ -1,5 +1,5 @@
 import type { AppEnv } from "../env";
-import { all, run } from "./db";
+import { all, first, run } from "./db";
 import { deleteMapObjects } from "./storage";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,23 +29,25 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
   );
 
   for (const map of trashed) {
-    try {
-      await deleteMapObjects(env.BUCKET, map.id);
-    } catch (error) {
-      console.error("Could not delete R2 objects for map", map.id, error);
-    }
-
-    await run(env.DB, "DELETE FROM attachments WHERE map_id = ?", map.id);
-    await run(
+    // The conditional delete is the lifecycle decision, serialized with restore
+    // by D1. Cascades remove dependents atomically; only the winner may touch R2.
+    const deleted = await run(
       env.DB,
       "DELETE FROM maps WHERE id = ? AND trashed_at < ?",
       map.id,
       cutoff,
     );
+    if ((deleted.meta.changes ?? 0) === 0) continue;
+
+    try {
+      await deleteMapObjects(env.BUCKET, map.id);
+    } catch (error) {
+      console.error("Could not delete R2 objects for map", map.id, error);
+    }
   }
 
-  // Remove objects that no longer belong to a map (e.g. a topic image was
-  // removed, or an upload succeeded before its attachment row failed).
+  // R2 writes precede DB writes. Give uploads a day to finish, then recheck
+  // references before deleting candidates missing from the initial snapshot.
   try {
     const attachmentKeys = new Set(
       (
@@ -58,13 +60,19 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
 
     do {
       const listed = await env.BUCKET.list({ prefix: "maps/", cursor });
-      const orphans = listed.objects
-        .filter(
-          (object) =>
-            object.uploaded.getTime() <= now - DAY &&
-            !attachmentKeys.has(object.key),
-        )
-        .map((object) => object.key);
+      const orphans: string[] = [];
+      for (const object of listed.objects) {
+        if (
+          object.uploaded.getTime() >= now - DAY ||
+          attachmentKeys.has(object.key)
+        ) continue;
+        const reference = await first<{ r2_key: string }>(
+          env.DB,
+          "SELECT r2_key FROM attachments WHERE r2_key = ?",
+          object.key,
+        );
+        if (!reference) orphans.push(object.key);
+      }
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);
@@ -88,13 +96,19 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
 
     do {
       const listed = await env.BUCKET.list({ prefix: "thumbs/", cursor });
-      const orphans = listed.objects
-        .filter(
-          (object) =>
-            object.uploaded.getTime() <= now - DAY &&
-            !thumbnailKeys.has(object.key),
-        )
-        .map((object) => object.key);
+      const orphans: string[] = [];
+      for (const object of listed.objects) {
+        if (
+          object.uploaded.getTime() >= now - DAY ||
+          thumbnailKeys.has(object.key)
+        ) continue;
+        const reference = await first<{ thumbnail_key: string }>(
+          env.DB,
+          "SELECT thumbnail_key FROM maps WHERE thumbnail_key = ?",
+          object.key,
+        );
+        if (!reference) orphans.push(object.key);
+      }
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);

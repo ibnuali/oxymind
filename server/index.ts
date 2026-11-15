@@ -84,4 +84,4 @@ export async function scheduled(
   context.waitUntil(runMaintenance(env));
 }
 
-export default app;
+export default Object.assign(app, { scheduled });

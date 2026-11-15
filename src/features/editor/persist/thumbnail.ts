@@ -11,24 +11,36 @@ const THROTTLE_MS = 30_000;
 export function createThumbnailWriter(write: (doc: Doc) => Promise<void>) {
   let pending: { doc: Doc; force: boolean } | undefined,
     flight: Promise<void> | undefined,
-    lastUpload = 0,
+    timer: ReturnType<typeof setTimeout> | undefined,
+    lastUpload = -Infinity,
     disposed = false;
   function run() {
     if (disposed || flight || !pending) return;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    const delay = THROTTLE_MS - (Date.now() - lastUpload);
+    if (!pending.force && delay > 0) {
+      timer = setTimeout(() => {
+        timer = undefined;
+        run();
+      }, delay);
+      return;
+    }
     const next = pending;
     pending = undefined;
-    if (!next.force && Date.now() - lastUpload < THROTTLE_MS) return;
     flight = (async () => {
       try {
         await write(next.doc);
         lastUpload = Date.now();
       } catch (error) {
         console.error("Thumbnail upload failed", error);
-      } finally {
-        flight = undefined;
-        run();
       }
-    })();
+    })().finally(() => {
+      flight = undefined;
+      run();
+    });
   }
   return {
     request(doc: Doc, force = false) {
@@ -36,12 +48,15 @@ export function createThumbnailWriter(write: (doc: Doc) => Promise<void>) {
       pending = { doc, force: force || !!pending?.force };
       run();
     },
+    // Drain active/forced writes, without waiting for the trailing throttle timer.
     async settle() {
       while (flight) await flight;
     },
     dispose() {
       disposed = true;
       pending = undefined;
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
     },
   };
 }
