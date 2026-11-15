@@ -9,6 +9,8 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
   const now = Date.now();
 
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM ai_usage WHERE day_utc < ?").bind(new Date(now-30*DAY).toISOString().slice(0,10)),
+    env.DB.prepare("DELETE FROM ai_leases WHERE expires_at <= ?").bind(now),
     env.DB.prepare("DELETE FROM map_versions WHERE created_at < ?").bind(now-30*DAY),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
     env.DB.prepare("DELETE FROM login_attempts WHERE created_at < ?").bind(
