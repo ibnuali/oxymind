@@ -40,8 +40,14 @@ export interface Topic {
   note?: string;
   link?: string;
   icon?: TopicIcon;
+  sticker?: string;
   markers?: Marker[];
-  image?: { key: string; width: number; height: number };
+  image?: {
+    key: string;
+    width: number;
+    height: number;
+    displayWidth?: number;
+  };
   style?: TopicStyle;
   collapsed?: boolean;
   side?: Side;

@@ -8,6 +8,7 @@ import {
 import {
   Check,
   Circle,
+  ExternalLink,
   Image as ImageIcon,
   Minus,
   Plus,
@@ -15,7 +16,7 @@ import {
   Sparkles,
   StickyNote,
 } from "lucide-react";
-import type { TopicIcon } from "@shared/doc";
+import type { Topic, TopicIcon } from "@shared/doc";
 import {
   LEVEL1_MAX_WIDTH,
   PLAIN_MAX_WIDTH,
@@ -25,6 +26,7 @@ import {
 } from "@shared/layout";
 import type { Theme } from "@shared/themes";
 import { BrandMark } from "@/components/BrandMark";
+import { fileUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { MarkerBadge } from "./MarkerBadge";
 
@@ -59,6 +61,82 @@ function TopicMarkers({ node }: { node: LayoutNode }) {
       {markers.map((marker, index) => (
         <MarkerBadge key={`${marker.group}-${marker.value}-${index}`} marker={marker} />
       ))}
+    </span>
+  );
+}
+
+function TopicImage({ topic }: { topic: Topic }) {
+  if (!topic.image) return null;
+
+  const width =
+    topic.image.displayWidth ??
+    Math.min(topic.image.width > 0 ? topic.image.width : 200, 200);
+
+  return (
+    <img
+      src={fileUrl(topic.image.key)}
+      alt=""
+      draggable={false}
+      loading="lazy"
+      className="block max-w-full rounded-md border border-black/5 object-cover"
+      style={{ width, height: "auto" }}
+    />
+  );
+}
+
+function TopicContent({
+  node,
+  theme,
+  underline,
+}: {
+  node: LayoutNode;
+  theme: Theme;
+  underline: boolean;
+}) {
+  const topic = node.topic;
+  const label = topic.text || "\u00a0";
+  const link =
+    topic.link && /^https?:\/\//i.test(topic.link) ? topic.link : undefined;
+
+  return (
+    <span className="flex min-w-0 flex-col gap-1">
+      <span
+        className="flex items-center gap-1.5"
+        style={
+          underline
+            ? { borderBottom: `1px solid ${theme.plain.underline}`, paddingBottom: 2 }
+            : undefined
+        }
+      >
+        <TopicMarkers node={node} />
+        {topic.sticker ? (
+          <span className="text-[13px] leading-none">{topic.sticker}</span>
+        ) : null}
+        {topic.icon ? <TopicIconView icon={topic.icon} /> : null}
+        <span>{label}</span>
+        {topic.note ? (
+          <span title={topic.note} className="text-[#a1a1aa]">
+            <StickyNote className="size-3" />
+          </span>
+        ) : null}
+        {link ? (
+          <button
+            type="button"
+            aria-label="Open link"
+            title={link}
+            className="flex size-3.5 shrink-0 items-center justify-center rounded-sm text-[#2563eb] transition-colors hover:text-[#1d4ed8]"
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              window.open(link, "_blank", "noopener,noreferrer");
+            }}
+          >
+            <ExternalLink className="size-3" />
+          </button>
+        ) : null}
+      </span>
+      <TopicImage topic={topic} />
     </span>
   );
 }
@@ -175,7 +253,9 @@ export function TopicNode({
   };
 
   const shape = topic.style?.shape;
-  const boxed = depth <= 1 || shape === "rounded" || shape === "capsule";
+  const boxed = shape
+    ? shape === "rounded" || shape === "capsule"
+    : depth <= 1;
   const capsule = shape === "capsule";
 
   const interactionStyle: CSSProperties = {
@@ -203,11 +283,21 @@ export function TopicNode({
           <BrandMark className="size-5" />
         </span>
         <div className="min-w-0">
-          <div
-            className="leading-[1.12] font-bold tracking-tight"
-            style={{ color: theme.root.text, fontSize: 24 }}
-          >
-            {label}
+          <div className="flex items-start gap-1.5">
+            {topic.sticker ? (
+              <span className="mt-0.5 text-lg leading-none">
+                {topic.sticker}
+              </span>
+            ) : null}
+            <div
+              className="leading-[1.12] font-bold tracking-tight"
+              style={{
+                color: topic.style?.text ?? theme.root.text,
+                fontSize: topic.style?.fontSize ?? 24,
+              }}
+            >
+              {label}
+            </div>
           </div>
           {topic.note ? (
             <div
@@ -264,14 +354,7 @@ export function TopicNode({
         onPointerDown={handlePointerDown}
         onDoubleClick={handleDoubleClick}
       >
-        <TopicMarkers node={node} />
-        {topic.icon ? <TopicIconView icon={topic.icon} /> : null}
-        <span>{label}</span>
-        {topic.note ? (
-          <span title={topic.note} className="text-[#a1a1aa]">
-            <StickyNote className="size-3" />
-          </span>
-        ) : null}
+        <TopicContent node={node} theme={theme} underline={false} />
         <CollapseToggle
           node={node}
           selected={selected}
@@ -299,21 +382,11 @@ export function TopicNode({
         fontSize: topic.style?.fontSize ?? theme.plain.fontSize,
         fontWeight: topic.style?.bold ? 600 : 400,
         lineHeight: 1.35,
-        borderBottom: underline
-          ? `1px solid ${theme.plain.underline}`
-          : undefined,
       }}
       onPointerDown={handlePointerDown}
       onDoubleClick={handleDoubleClick}
     >
-      <TopicMarkers node={node} />
-      {topic.icon ? <TopicIconView icon={topic.icon} /> : null}
-      <span>{label}</span>
-      {topic.note ? (
-        <span title={topic.note} className="text-[#a1a1aa]">
-          <StickyNote className="size-3" />
-        </span>
-      ) : null}
+      <TopicContent node={node} theme={theme} underline={underline} />
       <CollapseToggle
         node={node}
         selected={selected}

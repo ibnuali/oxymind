@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronDown,
-  Gem,
-  List,
-  Maximize2,
-  Plus,
-} from "lucide-react";
+import { ChevronDown, Gem, List, Maximize2, Plus } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
@@ -20,15 +14,25 @@ const ZOOM_OPTIONS = [
 ];
 
 export interface BottomBarProps {
-  sheetTitle: string;
+  sheets: { id: string; title: string }[];
+  activeSheetId: string;
   zoom: number;
+  outlinerOpen: boolean;
+  onSelectSheet: (id: string) => void;
+  onAddSheet: () => void;
+  onToggleOutliner: () => void;
   onZoomChange: (zoom: number) => void;
   onFit: () => void;
 }
 
 export function BottomBar({
-  sheetTitle,
+  sheets,
+  activeSheetId,
   zoom,
+  outlinerOpen,
+  onSelectSheet,
+  onAddSheet,
+  onToggleOutliner,
   onZoomChange,
   onFit,
 }: BottomBarProps) {
@@ -50,17 +54,38 @@ export function BottomBar({
 
   return (
     <footer className="relative flex h-9 shrink-0 items-center justify-between border-t border-chrome-border bg-[#fafafa] px-2.5">
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="flex h-7 min-w-0 items-center gap-1.5 rounded-t-md bg-white px-3 text-[12px] font-medium text-chrome-text shadow-[0_-1px_2px_rgba(16,16,20,0.04)] ring-1 ring-chrome-border">
-          <BrandMark className="size-3.5 shrink-0 text-brand" />
-          <span className="max-w-[220px] truncate">{sheetTitle}</span>
-        </div>
-        <IconButton label="Add sheet" disabled>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        {sheets.map((sheet) => {
+          const active = sheet.id === activeSheetId;
+          return (
+            <button
+              key={sheet.id}
+              type="button"
+              onClick={() => onSelectSheet(sheet.id)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-7 max-w-[180px] shrink-0 items-center gap-1.5 rounded-t-md px-3 text-[12px] font-medium transition-colors",
+                active
+                  ? "bg-white text-chrome-text shadow-[0_-1px_2px_rgba(16,16,20,0.04)] ring-1 ring-chrome-border"
+                  : "text-chrome-muted hover:bg-white/70 hover:text-chrome-text",
+              )}
+            >
+              <BrandMark
+                className={cn(
+                  "size-3.5 shrink-0",
+                  active ? "text-brand" : "text-chrome-muted/70",
+                )}
+              />
+              <span className="truncate">{sheet.title}</span>
+            </button>
+          );
+        })}
+        <IconButton label="Add sheet" onClick={onAddSheet}>
           <Plus className="size-3.5" />
         </IconButton>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <div ref={menuRef} className="relative">
           <button
             type="button"
@@ -115,9 +140,15 @@ export function BottomBar({
 
         <button
           type="button"
-          disabled
-          title="Outliner — available in a later phase"
-          className="hidden h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-chrome-muted transition-colors outline-none hover:bg-chrome-hover disabled:pointer-events-none disabled:opacity-70 sm:flex"
+          aria-label="Outliner"
+          aria-pressed={outlinerOpen}
+          onClick={onToggleOutliner}
+          className={cn(
+            "hidden h-7 items-center gap-1.5 rounded-md px-2 text-[12px] transition-colors outline-none hover:bg-chrome-hover sm:flex",
+            outlinerOpen
+              ? "bg-white text-chrome-text ring-1 ring-chrome-border"
+              : "text-chrome-muted hover:text-chrome-text",
+          )}
         >
           <List className="size-3.5" />
           Outliner

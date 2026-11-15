@@ -8,6 +8,7 @@ import {
 import { findTopic, walk } from "@shared/tree";
 import {
   addChild,
+  addSheet,
   addSibling,
   copySelection,
   deleteSelection,
@@ -18,8 +19,16 @@ import {
   outdent,
   pasteClipboard,
   selectAllSiblings,
+  setAllCollapsed,
+  setDocTheme,
+  setSheetLayout,
+  setTopicLink,
+  setTopicNote,
+  setTopicSticker,
   setTopicText,
   toggleCollapsed,
+  toggleMarker,
+  updateTopicStyle,
 } from "@/features/editor/actions";
 import { createEditorStore } from "@/features/editor/store";
 
@@ -250,5 +259,107 @@ describe("topic operations", () => {
 
     toggleCollapsed(store, "leaf");
     expect(findTopic(rootOf(store), "leaf")?.collapsed).toBeUndefined();
+  });
+});
+
+describe("rich topic properties", () => {
+  it("toggles markers per group and removes them on repeat", () => {
+    const store = createEditorStore(docWith(node("root", [node("a")])));
+
+    toggleMarker(store, ["a"], { group: "tag", value: "violet" });
+    expect(findTopic(rootOf(store), "a")?.markers).toEqual([
+      { group: "tag", value: "violet" },
+    ]);
+
+    toggleMarker(store, ["a"], { group: "tag", value: "violet" });
+    expect(findTopic(rootOf(store), "a")?.markers).toBeUndefined();
+
+    toggleMarker(store, ["a"], { group: "priority", value: "1" });
+    toggleMarker(store, ["a"], { group: "priority", value: "2" });
+    expect(findTopic(rootOf(store), "a")?.markers).toEqual([
+      { group: "priority", value: "2" },
+    ]);
+  });
+
+  it("toggles stickers", () => {
+    const store = createEditorStore(docWith(node("root", [node("a")])));
+
+    setTopicSticker(store, ["a"], "🚀");
+    expect(findTopic(rootOf(store), "a")?.sticker).toBe("🚀");
+
+    setTopicSticker(store, ["a"], "🚀");
+    expect(findTopic(rootOf(store), "a")?.sticker).toBeUndefined();
+
+    setTopicSticker(store, ["a"], "💡");
+    setTopicSticker(store, ["a"], null);
+    expect(findTopic(rootOf(store), "a")?.sticker).toBeUndefined();
+  });
+
+  it("merges and resets topic styles", () => {
+    const store = createEditorStore(docWith(node("root", [node("a")])));
+
+    updateTopicStyle(store, ["a"], {
+      fill: "#f3efff",
+      bold: true,
+      fontSize: 16,
+    });
+    expect(findTopic(rootOf(store), "a")?.style).toMatchObject({
+      fill: "#f3efff",
+      bold: true,
+      fontSize: 16,
+    });
+
+    updateTopicStyle(store, ["a"], { fill: undefined });
+    expect(findTopic(rootOf(store), "a")?.style?.fill).toBeUndefined();
+  });
+
+  it("stores notes and links", () => {
+    const store = createEditorStore(docWith(node("root", [node("a")])));
+
+    setTopicNote(store, "a", "Some context");
+    setTopicLink(store, "a", "https://example.com");
+    expect(findTopic(rootOf(store), "a")?.note).toBe("Some context");
+    expect(findTopic(rootOf(store), "a")?.link).toBe(
+      "https://example.com",
+    );
+
+    setTopicNote(store, "a", "");
+    setTopicLink(store, "a", "");
+    expect(findTopic(rootOf(store), "a")?.note).toBeUndefined();
+    expect(findTopic(rootOf(store), "a")?.link).toBeUndefined();
+  });
+
+  it("adds sheets and switches to them", () => {
+    const store = createEditorStore(docWith(node("root")));
+
+    const sheetId = addSheet(store);
+    expect(store.getState().doc.sheets).toHaveLength(2);
+    expect(store.getState().activeSheetId).toBe(sheetId);
+    expect(
+      store.getState().doc.sheets.find((sheet) => sheet.id === sheetId)?.title,
+    ).toBe("Sheet 2");
+  });
+
+  it("updates theme and layout", () => {
+    const store = createEditorStore(docWith(node("root")));
+
+    setDocTheme(store, "azure");
+    setSheetLayout(store, "org");
+    expect(store.getState().doc.themeId).toBe("azure");
+    expect(store.getState().doc.sheets[0]?.layout).toBe("org");
+  });
+
+  it("collapses or expands every branch", () => {
+    const store = createEditorStore(
+      docWith(node("root", [node("a", [node("a1")]), node("b")])),
+    );
+
+    setAllCollapsed(store, true);
+    expect(findTopic(rootOf(store), "root")?.collapsed).toBe(true);
+    expect(findTopic(rootOf(store), "a")?.collapsed).toBe(true);
+    expect(findTopic(rootOf(store), "a1")?.collapsed).toBeUndefined();
+
+    setAllCollapsed(store, false);
+    expect(findTopic(rootOf(store), "root")?.collapsed).toBeUndefined();
   });
 });

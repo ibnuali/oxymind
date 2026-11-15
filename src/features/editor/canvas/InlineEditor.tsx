@@ -28,6 +28,7 @@ export function InlineEditor({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const valueRef = useRef(value);
   const committedRef = useRef(false);
+  const mountedRef = useRef(false);
   const callbacksRef = useRef({ onCommit, onCancel, onCommitAndAddChild });
 
   valueRef.current = value;
@@ -37,11 +38,18 @@ export function InlineEditor({
   });
 
   useEffect(() => {
+    mountedRef.current = true;
+
     return () => {
-      if (!committedRef.current) {
+      mountedRef.current = false;
+
+      // React StrictMode replays effects in development. Defer the commit so a
+      // replay (which sets mountedRef back to true) does not end editing.
+      queueMicrotask(() => {
+        if (mountedRef.current || committedRef.current) return;
         committedRef.current = true;
         callbacksRef.current.onCommit(valueRef.current);
-      }
+      });
     };
   }, []);
 

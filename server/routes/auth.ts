@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { AppContext, AuthUser } from "../env";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
@@ -43,9 +43,7 @@ function publicUser(user: {
   };
 }
 
-function clientIp(context: {
-  req: { header: (name: string) => string | undefined };
-}): string {
+function clientIp(context: Context<AppContext>): string {
   return (
     context.req.header("cf-connecting-ip") ??
     context.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??

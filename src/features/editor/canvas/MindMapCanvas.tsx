@@ -44,6 +44,7 @@ export interface MindMapHandle {
   setZoom(zoom: number): void;
   zoomIn(): void;
   zoomOut(): void;
+  centerOn(id: string): void;
 }
 
 interface MindMapCanvasProps {
@@ -156,6 +157,21 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       );
     }, []);
 
+    const centerOn = useCallback(
+      (id: string) => {
+        const element = containerRef.current;
+        const node = layout.nodes.get(id);
+        if (!element || !node) return;
+
+        setViewport((current) => ({
+          ...current,
+          x: element.clientWidth / 2 - (node.x + node.w / 2) * current.zoom,
+          y: element.clientHeight / 2 - (node.y + node.h / 2) * current.zoom,
+        }));
+      },
+      [layout],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -163,8 +179,9 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
         setZoom,
         zoomIn: () => zoomBy(1.2),
         zoomOut: () => zoomBy(1 / 1.2),
+        centerOn,
       }),
-      [fit, setZoom, zoomBy],
+      [centerOn, fit, setZoom, zoomBy],
     );
 
     useEffect(() => attachEditorKeymap(store), [store]);

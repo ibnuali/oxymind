@@ -3,8 +3,11 @@ import {
   createTopic,
   newId,
   type Doc,
+  type LayoutMode,
+  type Marker,
   type Sheet,
   type Topic,
+  type TopicStyle,
 } from "@shared/doc";
 import {
   cloneSubtree,
@@ -17,6 +20,7 @@ import {
   isDescendant,
   moveTopic,
   removeTopic,
+  walk,
 } from "@shared/tree";
 import type { EditorStoreApi } from "./store";
 
@@ -375,4 +379,201 @@ export function navigate(
 
   const parent = path[path.length - 2];
   if (parent) store.getState().selectOnly(parent.id);
+}
+
+export function setTopicNote(
+  store: EditorStoreApi,
+  topicId: string,
+  note: string,
+): void {
+  const state = store.getState();
+  state.apply(
+    (draft) => {
+      const target = draftSheet(draft, state.activeSheetId);
+      if (!target) return;
+      const topic = findTopic(target.root as Topic, topicId);
+      if (topic) topic.note = note.trim() ? note : undefined;
+    },
+    { coalesce: `note:${topicId}` },
+  );
+}
+
+export function setTopicLink(
+  store: EditorStoreApi,
+  topicId: string,
+  link: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    const topic = findTopic(target.root as Topic, topicId);
+    if (topic) topic.link = link.trim() ? link.trim() : undefined;
+  });
+}
+
+export function setTopicSticker(
+  store: EditorStoreApi,
+  topicIds: string[],
+  sticker: string | null,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    for (const id of topicIds) {
+      const topic = findTopic(target.root as Topic, id);
+      if (!topic) continue;
+
+      if (sticker === null) {
+        topic.sticker = undefined;
+      } else if (topic.sticker === sticker) {
+        topic.sticker = undefined;
+      } else {
+        topic.sticker = sticker;
+      }
+    }
+  });
+}
+
+export function toggleMarker(
+  store: EditorStoreApi,
+  topicIds: string[],
+  marker: Marker,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    for (const id of topicIds) {
+      const topic = findTopic(target.root as Topic, id);
+      if (!topic) continue;
+
+      const markers = topic.markers ?? [];
+      const exists = markers.some(
+        (candidate) =>
+          candidate.group === marker.group &&
+          candidate.value === marker.value,
+      );
+      const next = markers.filter(
+        (candidate) => candidate.group !== marker.group,
+      );
+
+      if (!exists) next.push(marker);
+      topic.markers = next.length > 0 ? next : undefined;
+    }
+  });
+}
+
+export function updateTopicStyle(
+  store: EditorStoreApi,
+  topicIds: string[],
+  patch: Partial<TopicStyle>,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    for (const id of topicIds) {
+      const topic = findTopic(target.root as Topic, id);
+      if (!topic) continue;
+
+      const next: TopicStyle = { ...topic.style, ...patch };
+      for (const key of Object.keys(next) as (keyof TopicStyle)[]) {
+        if (next[key] === undefined) delete next[key];
+      }
+      topic.style = Object.keys(next).length > 0 ? next : undefined;
+    }
+  });
+}
+
+export function resetTopicStyle(
+  store: EditorStoreApi,
+  topicIds: string[],
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    for (const id of topicIds) {
+      const topic = findTopic(target.root as Topic, id);
+      if (topic) topic.style = undefined;
+    }
+  });
+}
+
+export function setTopicImage(
+  store: EditorStoreApi,
+  topicId: string,
+  image: Topic["image"] | undefined,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    const topic = findTopic(target.root as Topic, topicId);
+    if (topic) topic.image = image;
+  });
+}
+
+export function setDocTheme(store: EditorStoreApi, themeId: string): void {
+  store.getState().apply((draft) => {
+    draft.themeId = themeId;
+  });
+}
+
+export function setSheetLayout(
+  store: EditorStoreApi,
+  layout: LayoutMode,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (target) target.layout = layout;
+  });
+}
+
+export function setAllCollapsed(
+  store: EditorStoreApi,
+  collapsed: boolean,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+
+    walk(target.root as Topic, (topic) => {
+      if (topic.children.length > 0) {
+        topic.collapsed = collapsed || undefined;
+      }
+    });
+  });
+}
+
+export function addSheet(store: EditorStoreApi): string {
+  const state = store.getState();
+  const sheet = activeSheet(state.doc, state.activeSheetId);
+  const sheetId = newId("sheet");
+  const root = createTopic("Central Topic");
+  const nowTitle = `Sheet ${state.doc.sheets.length + 1}`;
+
+  state.apply((draft) => {
+    draft.sheets.push({
+      id: sheetId,
+      title: nowTitle,
+      layout: sheet?.layout ?? "unbalanced",
+      root,
+      relationships: [],
+      summaries: [],
+      boundaries: [],
+    });
+  });
+
+  store.getState().setActiveSheet(sheetId);
+  return sheetId;
 }

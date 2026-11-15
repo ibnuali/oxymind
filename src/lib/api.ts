@@ -63,7 +63,9 @@ async function request<T>(
     credentials: "same-origin",
     ...options,
     headers: {
-      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(typeof options.body === "string"
+        ? { "content-type": "application/json" }
+        : {}),
       ...options.headers,
     },
   });
@@ -163,5 +165,20 @@ export const api = {
       request<void>(`/api/maps/${encodeURIComponent(id)}/restore`, {
         method: "POST",
       }),
+    uploadImage: (id: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+
+      return request<{
+        image: { key: string; mime: string; size: number };
+      }>(`/api/maps/${encodeURIComponent(id)}/images`, {
+        method: "POST",
+        body: form,
+      });
+    },
   },
 };
+
+export function fileUrl(key: string): string {
+  return `/api/files/${key}`;
+}
