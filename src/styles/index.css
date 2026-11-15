@@ -90,3 +90,20 @@
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Phase 11: viewport height with fallback and safe-area-aware app chrome. */
+.h-screen { height: 100vh; height: 100dvh; }
+.min-h-screen { min-height: 100vh; min-height: 100dvh; }
+body { min-width: 320px; }
+.overlay-panel { max-height: 100%; padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+header { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 767px), (any-pointer: coarse) {
+  button, a[role="button"], input[type="checkbox"], input[type="radio"], select { min-width: 44px; min-height: 44px; }
+  input:not([type="checkbox"]):not([type="radio"]), textarea, select { font-size: 16px !important; max-width: 100%; }
+  label:has(input[type="checkbox"]) { min-height: 44px; }
+  .overlay-panel { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+ *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

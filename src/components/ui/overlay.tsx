@@ -1,0 +1,63 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { cn } from '@/lib/utils';
+import { useVisualViewport } from '@/lib/useVisualViewport';
+const stack: HTMLElement[] = [];
+const saved = new Map<HTMLElement, boolean>();
+let overflow = '';
+let observer: MutationObserver | undefined;
+export function isModalOverlayActive() { return stack.length > 0; }
+function syncInert() {
+  const top = stack.at(-1);
+  for (const child of Array.from(document.body.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (!saved.has(child)) saved.set(child, child.inert);
+    child.inert = child !== top;
+  }
+}
+const selector = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+function items(panel: HTMLElement) {
+  return Array.from(panel.querySelectorAll<HTMLElement>(selector)).filter(e => !e.closest('[hidden], [inert], [aria-hidden="true"]') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden');
+}
+export interface OverlayProps {
+  open: boolean; onClose: () => void; title: string; children?: ReactNode;
+  placement?: 'center' | 'right' | 'fullscreen'; className?: string;
+  /** Keep the same content host when switching between modal and docked panel. */
+  docked?: boolean;
+}
+export function Overlay({open,onClose,title,children,placement='center',className,docked=false}: OverlayProps) {
+  const [host] = useState(() => document.createElement('div'));
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose); close.current = onClose;
+  const titleId=useId(); const viewport=useVisualViewport();
+  useEffect(() => { if (!open) return; document.body.appendChild(host); return () => host.remove(); },[open,host]);
+  useEffect(() => {
+    if (!open || docked) return;
+    const previous=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!stack.length) { overflow=document.body.style.overflow; document.body.style.overflow='hidden'; observer=new MutationObserver(syncInert); observer.observe(document.body,{childList:true}); }
+    stack.push(host); syncInert();
+    const frame=requestAnimationFrame(()=>{ if(stack.at(-1)===host && panel.current) (items(panel.current)[0]??panel.current).focus(); });
+    const key=(e:KeyboardEvent)=>{
+      if(stack.at(-1)!==host || e.isComposing) return;
+      if(e.key==='Escape') { e.preventDefault();e.stopImmediatePropagation();close.current(); }
+      if(e.key==='Tab' && panel.current) {
+        const controls=items(panel.current), first=controls[0]??panel.current,last=controls.at(-1)??panel.current;
+        if(e.shiftKey ? document.activeElement===first || !panel.current.contains(document.activeElement) : document.activeElement===last || !panel.current.contains(document.activeElement)) { e.preventDefault();(e.shiftKey?last:first).focus(); }
+      }
+    };
+    document.addEventListener('keydown',key,true);
+    return ()=>{
+      cancelAnimationFrame(frame); document.removeEventListener('keydown',key,true);
+      const index=stack.indexOf(host); if(index>=0) stack.splice(index,1);
+      if(stack.length) syncInert(); else { observer?.disconnect(); for(const [element,inert] of saved) element.inert=inert; saved.clear();document.body.style.overflow=overflow; }
+      const fallback=stack.at(-1)?.querySelector<HTMLElement>('[role="dialog"]') ?? document.querySelector<HTMLElement>('main button, main a, button, a[href]');
+      if(previous?.isConnected && !previous.closest('[inert]')) previous.focus(); else fallback?.focus();
+    };
+  },[open,docked,host]);
+  if(!open) return null;
+  const content=<div ref={panel} role={docked?'complementary':'dialog'} aria-modal={docked?undefined:true} aria-labelledby={titleId} tabIndex={-1} className={cn('overlay-panel flex min-h-0 flex-col border border-dash-border bg-dash-card text-dash-text shadow-2xl outline-none',placement==='center'?'w-full max-w-sm rounded-2xl p-5':placement==='right'?'ml-auto h-full w-full max-w-[360px] p-4':'h-full w-full p-4',className)}>
+    <div className="mb-3 flex shrink-0 items-center justify-between gap-2"><h2 id={titleId} className="min-w-0 break-words font-semibold">{title}</h2><button type="button" aria-label={`Close ${title}`} onClick={onClose} className="shrink-0 rounded px-3 py-2">✕</button></div>{children}
+  </div>;
+  if(docked) return <div className="flex min-h-0 w-[280px] shrink-0">{content}</div>;
+  return createPortal(<div className="fixed z-50 flex bg-black/60 p-3 backdrop-blur-sm" style={{top:viewport.offsetTop,left:viewport.offsetLeft,width:viewport.width,height:viewport.height,alignItems:placement==='center'?'center':undefined,justifyContent:'center'}} onPointerDown={e=>{if(e.target===e.currentTarget && stack.at(-1)===host) onClose();}}>{content}</div>,host);
+}
