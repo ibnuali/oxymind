@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { Doc } from "../../shared/doc";
+import { walk } from "../../shared/tree";
 import { createDocFromTemplate, type TemplateId } from "../../shared/templates";
 import type { AppContext } from "../env";
 import { all, first } from "../lib/db";
@@ -569,12 +570,68 @@ maps.post("/:id/duplicate", async (context) => {
     })),
   };
 
-  await insertMapStatement(context.env.DB, {
-    id: newMapId,
-    ownerId: user.id,
-    doc: duplicate,
-    now,
-  }).run();
+  const imageKeys = new Set<string>();
+  for (const sheet of duplicate.sheets) {
+    walk(sheet.root, (topic) => {
+      if (topic.image) imageKeys.add(topic.image.key);
+    });
+  }
+
+  const copiedKeys = new Map<string, string>();
+  const attachments: D1PreparedStatement[] = [];
+  try {
+    for (const key of imageKeys) {
+      const attachment = await first<{ mime: string; size: number }>(
+        context.env.DB,
+        `SELECT a.mime, a.size FROM attachments a
+         JOIN maps m ON m.id = a.map_id
+         WHERE a.r2_key = ? AND m.owner_id = ?`,
+        key,
+        user.id,
+      );
+      const object = attachment ? await context.env.BUCKET.get(key) : null;
+      if (!attachment || !object) {
+        throw new ApiError(500, "IMAGE_COPY_FAILED", "An image could not be copied");
+      }
+      const extension = IMAGE_EXTENSIONS[attachment.mime];
+      if (!extension) {
+        throw new ApiError(500, "IMAGE_COPY_FAILED", "Unsupported image type");
+      }
+      const newKey = `maps/${newMapId}/${newId("image")}.${extension}`;
+      await context.env.BUCKET.put(newKey, object.body, {
+        httpMetadata: { contentType: attachment.mime },
+        customMetadata: { mapId: newMapId },
+      });
+      copiedKeys.set(key, newKey);
+      attachments.push(
+        context.env.DB.prepare(
+          `INSERT INTO attachments (id, map_id, r2_key, mime, size, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          newId("attachment"), newMapId, newKey,
+          attachment.mime, attachment.size, now,
+        ),
+      );
+    }
+    for (const sheet of duplicate.sheets) {
+      walk(sheet.root, (topic) => {
+        if (topic.image) topic.image.key = copiedKeys.get(topic.image.key)!;
+      });
+    }
+    await context.env.DB.batch([
+      insertMapStatement(context.env.DB, {
+        id: newMapId, ownerId: user.id, doc: duplicate, now,
+      }),
+      ...attachments,
+    ]);
+  } catch (error) {
+    try {
+      await deleteMapObjects(context.env.BUCKET, newMapId);
+    } catch (cleanupError) {
+      console.error("Could not clean up failed duplicate", newMapId, cleanupError);
+    }
+    throw error;
+  }
 
   const created = await first<MapRow>(
     context.env.DB,
