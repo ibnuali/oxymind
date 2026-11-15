@@ -71,6 +71,10 @@ export const SYMBOL_GLYPHS: Record<string, string> = {
 };
 
 export function markerColor(marker: Marker): string {
+  if (marker.group === "task") {
+    return "#14b8a6";
+  }
+
   if (marker.group === "priority") {
     const colors = [
       MARKER_COLORS.blue,

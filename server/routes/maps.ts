@@ -43,6 +43,14 @@ function orderClause(filter: Filter, sort: Sort): string {
 
 const maps = new Hono<AppContext>();
 
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 maps.use("*", requireUser);
 
 maps.get("/", async (context) => {
@@ -159,74 +167,233 @@ maps.patch("/:id", async (context) => {
     throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
   }
 
-  const expectedVersion = data.baseVersion ?? row.version;
+  const now = Date.now();
 
-  if (expectedVersion !== row.version) {
-    return context.json(
-      {
-        error: {
-          code: "VERSION_CONFLICT",
-          message: "This map was updated in another session",
-          details: { version: row.version },
+  if (data.doc) {
+    const expectedVersion = data.baseVersion ?? row.version;
+
+    if (expectedVersion !== row.version) {
+      return context.json(
+        {
+          error: {
+            code: "VERSION_CONFLICT",
+            message: "This map was updated in another session",
+            details: { version: row.version },
+          },
+          version: row.version,
+          doc: JSON.parse(row.doc) as Doc,
         },
-        version: row.version,
-        doc: JSON.parse(row.doc) as Doc,
-      },
-      409,
-    );
+        409,
+      );
+    }
+
+    const title = (data.title ?? data.doc.title).slice(0, 200);
+    const starred =
+      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
+    const layout = data.doc.sheets[0]?.layout ?? row.layout;
+    const nextVersion = row.version + 1;
+
+    const result = await context.env.DB.prepare(
+      `UPDATE maps
+       SET title = ?, doc = ?, layout = ?, starred = ?, updated_at = ?, version = ?
+       WHERE id = ? AND owner_id = ? AND version = ?`,
+    )
+      .bind(
+        title,
+        JSON.stringify(data.doc),
+        layout,
+        starred,
+        now,
+        nextVersion,
+        id,
+        user.id,
+        row.version,
+      )
+      .run();
+
+    if ((result.meta.changes ?? 0) === 0) {
+      const latest = await first<{ version: number }>(
+        context.env.DB,
+        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
+        id,
+        user.id,
+      );
+
+      return context.json(
+        {
+          error: {
+            code: "VERSION_CONFLICT",
+            message: "This map was updated in another session",
+            details: { version: latest?.version ?? row.version },
+          },
+          version: latest?.version ?? row.version,
+        },
+        409,
+      );
+    }
+
+    return context.json({
+      version: nextVersion,
+      updatedAt: now,
+      title,
+      starred: starred === 1,
+    });
   }
 
-  const title = (
-    data.title ??
-    data.doc?.title ??
-    row.title
-  ).slice(0, 200);
-  const starred =
-    data.starred === undefined ? row.starred : data.starred ? 1 : 0;
-  const doc = data.doc ? JSON.stringify(data.doc) : row.doc;
-  const layout =
-    data.doc?.sheets[0]?.layout ?? row.layout;
-  const now = Date.now();
-  const nextVersion = row.version + 1;
-
-  const result = await context.env.DB.prepare(
-    `UPDATE maps
-     SET title = ?, doc = ?, layout = ?, starred = ?, updated_at = ?, version = ?
-     WHERE id = ? AND owner_id = ? AND version = ?`,
-  )
-    .bind(
+  if (data.title !== undefined) {
+    const title = data.title.slice(0, 200);
+    const starred =
+      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
+    const doc = JSON.parse(row.doc) as Doc;
+    const renamed: Doc = {
+      ...doc,
       title,
-      doc,
-      layout,
-      starred,
-      now,
-      nextVersion,
-      id,
-      user.id,
-      row.version,
+      sheets: doc.sheets.map((sheet, index) => ({
+        ...sheet,
+        title: index === 0 ? title : sheet.title,
+      })),
+    };
+    const nextVersion = row.version + 1;
+
+    const result = await context.env.DB.prepare(
+      `UPDATE maps
+       SET title = ?, doc = ?, starred = ?, updated_at = ?, version = ?
+       WHERE id = ? AND owner_id = ? AND version = ?`,
     )
+      .bind(
+        title,
+        JSON.stringify(renamed),
+        starred,
+        now,
+        nextVersion,
+        id,
+        user.id,
+        row.version,
+      )
+      .run();
+
+    if ((result.meta.changes ?? 0) === 0) {
+      const latest = await first<{ version: number }>(
+        context.env.DB,
+        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
+        id,
+        user.id,
+      );
+
+      return context.json(
+        {
+          error: {
+            code: "VERSION_CONFLICT",
+            message: "This map was updated in another session",
+            details: { version: latest?.version ?? row.version },
+          },
+          version: latest?.version ?? row.version,
+        },
+        409,
+      );
+    }
+
+    return context.json({
+      version: nextVersion,
+      updatedAt: now,
+      title,
+      starred: starred === 1,
+    });
+  }
+
+  const starred = data.starred ? 1 : 0;
+  const result = await context.env.DB.prepare(
+    `UPDATE maps SET starred = ?, updated_at = ?
+     WHERE id = ? AND owner_id = ?`,
+  )
+    .bind(starred, now, id, user.id)
     .run();
 
   if ((result.meta.changes ?? 0) === 0) {
-    return context.json(
-      {
-        error: {
-          code: "VERSION_CONFLICT",
-          message: "This map was updated in another session",
-          details: { version: row.version },
-        },
-        version: row.version,
-      },
-      409,
-    );
+    throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
   }
 
   return context.json({
-    version: nextVersion,
+    version: row.version,
     updatedAt: now,
-    title,
+    title: row.title,
     starred: starred === 1,
   });
+});
+
+maps.post("/:id/images", async (context) => {
+  const user = context.get("user");
+  const id = context.req.param("id");
+
+  const row = await first<MapRow>(
+    context.env.DB,
+    "SELECT * FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NULL",
+    id,
+    user.id,
+  );
+
+  if (!row) {
+    throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+  }
+
+  const body = await context.req.parseBody();
+  const candidate = Array.isArray(body.file) ? body.file[0] : body.file;
+
+  if (!(candidate instanceof File)) {
+    throw new ApiError(400, "MISSING_FILE", "An image file is required");
+  }
+
+  if (candidate.size === 0) {
+    throw new ApiError(400, "EMPTY_FILE", "The image file is empty");
+  }
+
+  if (candidate.size > MAX_IMAGE_BYTES) {
+    throw new ApiError(
+      413,
+      "IMAGE_TOO_LARGE",
+      "Images must be 5 MB or smaller",
+    );
+  }
+
+  const extension = IMAGE_EXTENSIONS[candidate.type];
+  if (!extension) {
+    throw new ApiError(
+      400,
+      "UNSUPPORTED_IMAGE",
+      "Use a PNG, JPEG, WebP, or GIF image",
+    );
+  }
+
+  const key = `maps/${id}/${newId("image")}.${extension}`;
+  await context.env.BUCKET.put(key, candidate.stream(), {
+    httpMetadata: { contentType: candidate.type },
+    customMetadata: { mapId: id },
+  });
+
+  await context.env.DB.prepare(
+    `INSERT INTO attachments (id, map_id, r2_key, mime, size, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      newId("attachment"),
+      id,
+      key,
+      candidate.type,
+      candidate.size,
+      Date.now(),
+    )
+    .run();
+
+  return context.json(
+    {
+      image: {
+        key,
+        mime: candidate.type,
+        size: candidate.size,
+      },
+    },
+    201,
+  );
 });
 
 maps.post("/:id/duplicate", async (context) => {

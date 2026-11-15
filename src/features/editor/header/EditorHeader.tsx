@@ -10,6 +10,7 @@ import {
   ListChecks,
   Menu,
   MessageSquare,
+  Palette,
   PanelRight,
   Play,
   Plus,
@@ -25,20 +26,32 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/utils";
 
+export type EditorPanel = "markers" | "style" | "note" | "outliner";
+
 function ToolbarButton({
   label,
   children,
+  onClick,
+  active,
+  disabled,
 }: {
   label: string;
   children: ReactNode;
+  onClick?: () => void;
+  active?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      title={`${label} — available in a later phase`}
-      disabled
-      className="inline-flex size-8 items-center justify-center rounded-md text-chrome-muted transition-colors disabled:pointer-events-none disabled:opacity-55"
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex size-8 items-center justify-center rounded-md text-chrome-muted transition-colors outline-none hover:bg-chrome-hover hover:text-chrome-text focus-visible:ring-2 focus-visible:ring-brand/40 disabled:pointer-events-none disabled:opacity-40",
+        active && "bg-brand/10 text-brand",
+      )}
     >
       {children}
     </button>
@@ -57,11 +70,19 @@ export function EditorHeader({
   starred,
   onToggleStar,
   saveState = "idle",
+  onOpenPanel,
+  activePanel,
+  onInsertImage,
+  imageUploading = false,
 }: {
   title: string;
   starred?: boolean;
   onToggleStar?: () => void;
   saveState?: HeaderSaveState;
+  onOpenPanel?: (panel: EditorPanel) => void;
+  activePanel?: EditorPanel | null;
+  onInsertImage?: () => void;
+  imageUploading?: boolean;
 }) {
   const [localStarred, setLocalStarred] = useState(false);
   const isStarred = starred ?? localStarred;
@@ -121,29 +142,51 @@ export function EditorHeader({
       </div>
 
       <div className="hidden items-center gap-0.5 xl:flex">
-        <ToolbarButton label="Relationship">
+        <ToolbarButton label="Relationship" disabled>
           <Workflow className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Boundary">
+        <ToolbarButton label="Boundary" disabled>
           <Frame className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Marker">
+        <ToolbarButton
+          label="Marker"
+          active={activePanel === "markers"}
+          onClick={() => onOpenPanel?.("markers")}
+        >
           <Highlighter className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Summary">
+        <ToolbarButton
+          label="Style"
+          active={activePanel === "style"}
+          onClick={() => onOpenPanel?.("style")}
+        >
+          <Palette className="size-4" />
+        </ToolbarButton>
+        <ToolbarButton label="Summary" disabled>
           <AlignLeft className="size-4" />
         </ToolbarButton>
         <span className="mx-1 h-4 w-px bg-chrome-border" />
-        <ToolbarButton label="Note">
+        <ToolbarButton
+          label="Note"
+          active={activePanel === "note"}
+          onClick={() => onOpenPanel?.("note")}
+        >
           <StickyNote className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Image">
+        <ToolbarButton
+          label={imageUploading ? "Uploading image" : "Image"}
+          disabled={imageUploading || !onInsertImage}
+          onClick={onInsertImage}
+        >
           <Image className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Task">
+        <ToolbarButton
+          label="Task marker"
+          onClick={() => onOpenPanel?.("markers")}
+        >
           <ListChecks className="size-4" />
         </ToolbarButton>
-        <ToolbarButton label="Insert">
+        <ToolbarButton label="Insert" disabled>
           <Plus className="size-4" />
         </ToolbarButton>
         <span className="inline-flex items-center text-chrome-muted/50">

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type ComponentType, type KeyboardEvent } from "react";
 import {
   Copy,
   Ellipsis,
@@ -33,7 +33,7 @@ function MenuItem({
   danger,
   onSelect,
 }: {
-  icon: typeof Pencil;
+  icon: ComponentType<{ className?: string }>;
   label: string;
   danger?: boolean;
   onSelect: () => void;

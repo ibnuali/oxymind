@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { NotFoundPage } from "@/components/NotFoundPage";
@@ -11,7 +11,7 @@ const WorkspacePage = lazy(
   () => import("@/features/workspace/WorkspacePage"),
 );
 
-function Protected({ children }: { children: React.ReactNode }) {
+function Protected({ children }: { children: ReactNode }) {
   return <RequireAuth>{children}</RequireAuth>;
 }
 
