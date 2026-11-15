@@ -66,3 +66,29 @@ it("discarding a listed draft cannot delete a newer edit from that tab", async (
   await r.remove(listed);
   expect((await r.list("a", "m"))[0]!.revision).toBe(2);
 });
+it("rejects an aborted IndexedDB quota transaction without committing a draft", async () => {
+  const { vi } = await import("vitest");
+  const r = createDraftRepository(crypto.randomUUID());
+  await r.list("a");
+  const put = vi
+    .spyOn(IDBObjectStore.prototype, "put")
+    .mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+  try {
+    await expect(
+      r.put({
+        userId: "a",
+        mapId: "m",
+        tabId: "t",
+        revision: 1,
+        baseVersion: 1,
+        doc: richDoc(),
+        updatedAt: 1,
+      }),
+    ).rejects.toThrow();
+  } finally {
+    put.mockRestore();
+  }
+  expect(await r.list("a")).toEqual([]);
+});
