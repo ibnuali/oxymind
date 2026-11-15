@@ -1,3 +1,5 @@
+import { RecoveryDialog } from "./recovery/RecoveryDialog";
+import { HistoryPanel } from "./panels/HistoryPanel";
 import { validateDoc } from "@shared/validation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -77,6 +79,8 @@ function EditorSession({ map }: { map: MapDetail }) {
     useState<AnnotationTarget | null>(null);
   const [annotationValue, setAnnotationValue] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [thumbnailEpoch, setThumbnailEpoch] = useState(0);
   const { show: showToast } = useToast();
   const didMountRef = useRef(false);
 
@@ -96,7 +100,7 @@ function EditorSession({ map }: { map: MapDetail }) {
     initialVersion: map.version,
     onError: (message) => showToast(message, "error"),
   });
-  useThumbnailSync(store, map.id, autosave.state);
+  useThumbnailSync(store, map.id, autosave.state, thumbnailEpoch);
   const updateMap = useUpdateMap();
 
   useEffect(() => {
@@ -165,6 +169,12 @@ function EditorSession({ map }: { map: MapDetail }) {
   };
 
   const handleReload = async () => {
+    if (
+      !window.confirm(
+        "Load latest and discard this tab’s edits? Download JSON or save a new map first if you need them.",
+      )
+    )
+      return;
     setResolveError(null);
     try {
       await autosave.reloadLatest();
@@ -340,6 +350,19 @@ function EditorSession({ map }: { map: MapDetail }) {
     <div className="relative flex h-screen flex-col overflow-hidden">
       <EditorHeader
         title={doc.title}
+        onHistory={() => setHistoryOpen(true)}
+        onRename={() => {
+          const title = window.prompt("Map title", doc.title);
+          if (title === null) return;
+          if (!title.trim() || title.trim().length > 200) {
+            showToast("Use a title between 1 and 200 characters.", "error");
+            return;
+          }
+          store.getState().apply((draft) => {
+            draft.title = title.trim();
+            draft.sheets[0]!.title = title.trim();
+          });
+        }}
         starred={map.starred}
         onToggleStar={() =>
           updateMap.mutate({ id: map.id, starred: !map.starred })
@@ -367,6 +390,63 @@ function EditorSession({ map }: { map: MapDetail }) {
         onShortcuts={() => setShortcutsOpen(true)}
       />
 
+      {!autosave.ready && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/95">
+          Checking local drafts…
+        </div>
+      )}
+      <RecoveryDialog
+        drafts={autosave.drafts}
+        resolve={autosave.resolveRecovery}
+      />
+      <Modal
+        open={!!autosave.recoveryError}
+        title="Local recovery unavailable"
+        onClose={() => {}}
+        footer={
+          <Button onClick={autosave.continueWithoutRecovery}>
+            Continue without recovery
+          </Button>
+        }
+      >
+        <p>{autosave.recoveryError}</p>
+      </Modal>
+      {historyOpen && (
+        <HistoryPanel
+          mapId={map.id}
+          onClose={() => setHistoryOpen(false)}
+          onRestore={async (id, decide) => {
+            const restored = await autosave.restoreCheckpoint(id, decide);
+            if (restored) setThumbnailEpoch((n) => n + 1);
+            return restored;
+          }}
+        />
+      )}
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-center gap-3 bg-chrome-bg px-2 text-xs text-chrome-muted"
+      >
+        <span>
+          {autosave.status.local === "saved"
+            ? "Local: up to date"
+            : autosave.status.local === "error"
+              ? "Local storage failed — download JSON"
+              : "Local draft pending"}
+        </span>
+        <span>
+          Server: {autosave.state} · version {autosave.status.version}
+        </span>
+        {autosave.state === "error" && <Link to="/login">Sign in again</Link>}
+        {autosave.status.local === "error" && (
+          <button
+            type="button"
+            className="underline"
+            onClick={() => exportJson(doc)}
+          >
+            Download JSON
+          </button>
+        )}
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -380,6 +460,13 @@ function EditorSession({ map }: { map: MapDetail }) {
           role="alert"
           className="flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-3 py-2 text-sm text-amber-950"
         >
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void autosave.retrySave()}
+          >
+            Retry save
+          </button>
           <span>
             This map could not be saved. Download JSON to preserve your changes
             before repairing or retrying.
@@ -562,6 +649,22 @@ function EditorSession({ map }: { map: MapDetail }) {
         onClose={() => {}}
         footer={
           <>
+            <Button onClick={() => exportJson(doc)}>Download JSON</Button>
+            <Button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Save as a new map? Image references will be removed.",
+                  )
+                )
+                  void autosave.saveCopy().then(
+                    () => showToast("Copy created in your workspace."),
+                    (e) => setResolveError(e.message),
+                  );
+              }}
+            >
+              Save as new map
+            </Button>
             <Button
               variant="outline"
               size="sm"

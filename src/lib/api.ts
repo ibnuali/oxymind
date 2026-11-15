@@ -20,6 +20,14 @@ export interface MapSummary {
   thumbnailUrl: string | null;
 }
 
+export interface VersionSummary {
+  id: string;
+  sourceVersion: number;
+  title: string;
+  createdAt: number;
+  reason: string;
+}
+
 export interface MapDetail extends MapSummary {
   doc: Doc;
   shareToken: string | null;
@@ -125,6 +133,23 @@ export const api = {
     logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   },
   maps: {
+    versions: (id: string) =>
+      request<{ versions: VersionSummary[] }>(
+        `/api/maps/${encodeURIComponent(id)}/versions`,
+      ),
+    version: (id: string, versionId: string) =>
+      request<{ version: VersionSummary & { doc: Doc } }>(
+        `/api/maps/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`,
+      ),
+    restoreVersion: (
+      id: string,
+      versionId: string,
+      input: { baseVersion: number },
+    ) =>
+      request<{ map: MapDetail }>(
+        `/api/maps/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/restore`,
+        { method: "POST", body: JSON.stringify(input) },
+      ),
     import: (input: { doc: Doc }) =>
       request<{ map: MapDetail; warnings: ImportWarning[] }>(
         "/api/maps/import",

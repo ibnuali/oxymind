@@ -1,3 +1,4 @@
+import { saveMapRevision } from "../lib/mapVersions";
 import { remapDocIds } from "../../shared/import";
 import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
 import {
@@ -336,144 +337,40 @@ maps.patch("/:id", async (context) => {
 
   const now = Date.now();
 
-  if (input.doc) {
-    const expectedVersion = input.baseVersion ?? row.version;
-
-    if (expectedVersion !== row.version) {
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: row.version },
-          },
-          version: row.version,
-          doc: JSON.parse(row.doc) as Doc,
-        },
-        409,
-      );
-    }
-
-    const title = (input.title ?? input.doc.title).slice(0, 200);
-    const starred =
-      input.starred === undefined ? row.starred : input.starred ? 1 : 0;
-    const layout = input.doc.sheets[0]?.layout ?? row.layout;
-    const nextVersion = row.version + 1;
-
-    const result = await context.env.DB.prepare(
-      `UPDATE maps
-       SET title = ?, doc = ?, layout = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ? AND trashed_at IS NULL`,
-    )
-      .bind(
-        title,
-        JSON.stringify(input.doc),
-        layout,
-        starred,
-        now,
-        nextVersion,
-        id,
-        user.id,
-        row.version,
-      )
-      .run();
-
-    if ((result.meta.changes ?? 0) === 0) {
-      const latest = await first<{ version: number }>(
-        context.env.DB,
-        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
-        id,
-        user.id,
-      );
-
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: latest?.version ?? row.version },
-          },
-          version: latest?.version ?? row.version,
-        },
-        409,
-      );
-    }
-
-    return context.json({
-      version: nextVersion,
-      updatedAt: now,
-      title,
-      starred: starred === 1,
+  if (input.doc || input.title !== undefined) {
+    const doc = input.doc ?? (JSON.parse(row.doc) as Doc);
+    const next =
+      input.title === undefined
+        ? doc
+        : {
+            ...doc,
+            title: input.title,
+            sheets: doc.sheets.map((sheet, index) => ({
+              ...sheet,
+              title: index === 0 ? input.title! : sheet.title,
+            })),
+          };
+    const result = await saveMapRevision(context.env, {
+      ownerId: user.id,
+      mapId: id,
+      baseVersion: input.baseVersion!,
+      doc: next,
+      starred: input.starred,
+      reason: input.title !== undefined ? "rename" : "autosave",
+      now,
     });
-  }
-
-  if (input.title !== undefined) {
-    const title = input.title.slice(0, 200);
-    const starred =
-      input.starred === undefined ? row.starred : input.starred ? 1 : 0;
-    const doc = JSON.parse(row.doc) as Doc;
-    const renamed: Doc = {
-      ...doc,
-      title,
-      sheets: doc.sheets.map((sheet, index) => ({
-        ...sheet,
-        title: index === 0 ? title : sheet.title,
-      })),
-    };
-    requireValidDoc(renamed);
-    await assertMapImagesOwned(context.env.DB, id, renamed);
-    const nextVersion = row.version + 1;
-
-    const result = await context.env.DB.prepare(
-      `UPDATE maps
-       SET title = ?, doc = ?, starred = ?, updated_at = ?, version = ?
-       WHERE id = ? AND owner_id = ? AND version = ? AND trashed_at IS NULL`,
-    )
-      .bind(
-        title,
-        JSON.stringify(renamed),
-        starred,
-        now,
-        nextVersion,
-        id,
-        user.id,
-        row.version,
-      )
-      .run();
-
-    if ((result.meta.changes ?? 0) === 0) {
-      const latest = await first<{ version: number }>(
-        context.env.DB,
-        "SELECT version FROM maps WHERE id = ? AND owner_id = ?",
-        id,
-        user.id,
-      );
-
-      return context.json(
-        {
-          error: {
-            code: "VERSION_CONFLICT",
-            message: "This map was updated in another session",
-            details: { version: latest?.version ?? row.version },
-          },
-          version: latest?.version ?? row.version,
-        },
-        409,
-      );
-    }
-
-    return context.json({
-      version: nextVersion,
-      updatedAt: now,
-      title,
-      starred: starred === 1,
-    });
+    const latest = await first<{ starred: number }>(
+      context.env.DB,
+      "SELECT starred FROM maps WHERE id=?",
+      id,
+    );
+    return context.json({ ...result, starred: latest?.starred === 1 });
   }
 
   const starred = input.starred ? 1 : 0;
   const result = await context.env.DB.prepare(
     `UPDATE maps SET starred = ?, updated_at = ?
-     WHERE id = ? AND owner_id = ?`,
+     WHERE id = ? AND owner_id = ? AND trashed_at IS NULL`,
   )
     .bind(starred, now, id, user.id)
     .run();

@@ -321,3 +321,43 @@ dist/client              Vite build output, uploaded as Worker assets
 - Image objects are keyed under `maps/{mapId}/` and recorded in the
   `attachments` table. Purging a map removes its objects immediately; the daily
   maintenance job removes orphaned ones.
+
+### Local recovery and version history
+
+Edits are written to IndexedDB after a 250 ms local debounce, separately from the
+800 ms server autosave (5 second maximum wait). The editor reports local and server
+status separately. Only a successful local transaction means the draft is committed;
+closing the browser before that acknowledgement can lose recent edits. Storage can
+be blocked, full, or cleared by the browser. Download JSON when storage or saving
+fails. This is not offline cold start support, a PWA, or an offline image cache.
+
+On reopening a map online, drafts from this browser and account are offered for
+recovery, JSON download, deletion, or creation as a new map. Each editor session has
+its own key, so tabs cannot overwrite one another's local draft. Old-base drafts use
+CAS and can conflict; they never silently overwrite a newer server revision. The
+conflict dialog offers download/copy before loading latest or explicitly overwriting.
+Creating a new map uses the import pipeline and removes image references with an
+explicit warning. A failed or timed-out copy can already exist: check the workspace
+before trying again.
+
+Network/5xx failures retry after 1/2/4/8/16/30 seconds (then at 30 seconds). An online
+event accelerates a retry; it does not prove connectivity. Validation errors and
+400/401/403/404/409/413 responses stop retries. Session expiry retains local drafts
+for the same account; another account cannot see them in the UI. Explicit logout
+confirms discarding drafts across tabs (including pending writes), stops writers, and clears that account's
+local drafts. Other open tabs are notified; an IndexedDB account fence also rejects
+late writes until an explicit login by that account.
+
+History contains server checkpoints, not every edit: the state before the first
+write, then at most once every five minutes. Restore always checkpoints the previous
+active state, increments the active version, and preserves star/share metadata.
+History retains at most 20 checkpoints for 30 days. The read-only preview does not
+change the editor; restoring asks how to preserve dirty edits and clears undo/redo.
+Images referenced only by checkpoints remain attached until the map is purged.
+History is not a full backup. Apply `0002_map_versions.sql` after `0001_init.sql`
+before running this version (including the asset repair CLI); migrations are forward-only.
+
+Run `bun run smoke:recovery` for the runnable local recovery/controller/D1/R2 smoke
+harness, including two-tab conflict, online reload, reconnect, expired session,
+image restore, local quota, late acknowledgement and logout isolation scenarios.
+This harness does not drive a browser or test live/production services.

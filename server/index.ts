@@ -1,3 +1,4 @@
+import versionRoutes from "./routes/versions";
 import { Hono } from "hono";
 import type { AppContext, AppEnv } from "./env";
 import { ApiError, apiErrorResponse } from "./lib/http";
@@ -55,6 +56,7 @@ app.get("/api/health", (context) =>
 );
 
 app.route("/api/auth", authRoutes);
+app.route("/api/maps", versionRoutes);
 app.route("/api/maps", mapRoutes);
 app.route("/api/files", fileRoutes);
 app.route("/api/share", shareRoutes);

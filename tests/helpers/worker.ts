@@ -17,15 +17,17 @@ export async function worker() {
     BUCKET: await mf.getR2Bucket("BUCKET"),
     SESSION_SECRET: "local-test",
   } as unknown as AppEnv;
-  const migration = await readFile(
-    new URL("../../migrations/0001_init.sql", import.meta.url),
-    "utf8",
-  );
-  for (const sql of migration
-    .split(";")
-    .map((x) => x.trim())
-    .filter(Boolean))
-    await env.DB.prepare(sql).run();
+  for (const file of ["0001_init.sql", "0002_map_versions.sql"]) {
+    const migration = await readFile(
+      new URL(`../../migrations/${file}`, import.meta.url),
+      "utf8",
+    );
+    for (const sql of migration
+      .split(";")
+      .map((x) => x.trim())
+      .filter(Boolean))
+      await env.DB.prepare(sql).run();
+  }
   for (const id of ["alice", "bob"]) {
     await env.DB.prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?)")
       .bind(id, `${id}@example.com`, id, "hash", "salt", 1, Date.now())
