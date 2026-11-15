@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import type { ZodType } from "zod";
 import type { AppContext } from "../env";
 
-export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500;
+export type ApiStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 502 | 503 | 504;
 
 export class ApiError extends Error {
   readonly status: ApiStatus;

@@ -2,7 +2,10 @@ import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import { readAiConfig } from "./shared/ai-config";
 import { readTurnstileConfig } from "./shared/turnstile-config";
+
+const aiConfig = readAiConfig(process.env);
 
 const useLocalState =
   process.env.ALCHEMY_LOCAL_STATE === "1" ||
@@ -41,6 +44,9 @@ export default Alchemy.Stack(
         notFoundHandling: "single-page-application",
       },
       env: {
+        AI_ENABLED: aiConfig.enabled ? "true" : "false",
+        AI_MODEL: aiConfig.model,
+        ...(aiConfig.enabled ? { AI: Cloudflare.Workers.AI() } : {}),
         DB: db,
         BUCKET: bucket,
         SESSION_SECRET: sessionSecret,
