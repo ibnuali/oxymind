@@ -2,12 +2,20 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { useMe, useRegister } from "@/lib/queries";
+import { useAuthConfig, useMe, useRegister } from "@/lib/queries";
 import { AuthShell } from "./AuthShell";
 import { Field } from "./Field";
+import { TurnstileWidget } from "./TurnstileWidget";
 
 export default function RegisterPage() {
   const { data: me } = useMe();
+  const {
+    data: config,
+    isSuccess: configReady,
+    isError: configError,
+    isFetching: configFetching,
+    refetch: refetchConfig,
+  } = useAuthConfig();
   const register = useRegister();
   const navigate = useNavigate();
 
@@ -15,15 +23,32 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   if (me) return <Navigate to="/" replace />;
+
+  const siteKey = config?.turnstileSiteKey ?? null;
+  const captchaRequired = siteKey !== null;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     setError(null);
 
+    if (!configReady) return;
+
+    if (captchaRequired && !captchaToken) {
+      setError("Please complete the verification challenge.");
+      return;
+    }
+
     register.mutate(
-      { name, email, password },
+      {
+        name,
+        email,
+        password,
+        ...(captchaToken ? { turnstileToken: captchaToken } : {}),
+      },
       {
         onSuccess: () => navigate("/", { replace: true }),
         onError: (mutationError) => {
@@ -32,6 +57,8 @@ export default function RegisterPage() {
               ? mutationError.message
               : "Unable to create your account. Try again.",
           );
+          setCaptchaToken(null);
+          setCaptchaKey((key) => key + 1);
         },
       },
     );
@@ -89,6 +116,30 @@ export default function RegisterPage() {
           maxLength={128}
         />
 
+        {configError ? (
+          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+            <p>Unable to load registration settings. Please try again.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              disabled={configFetching}
+              onClick={() => void refetchConfig()}
+            >
+              {configFetching ? "Retrying…" : "Retry"}
+            </Button>
+          </div>
+        ) : null}
+
+        {siteKey ? (
+          <TurnstileWidget
+            siteKey={siteKey}
+            resetKey={captchaKey}
+            onToken={setCaptchaToken}
+          />
+        ) : null}
+
         {error ? (
           <p
             role="alert"
@@ -101,7 +152,11 @@ export default function RegisterPage() {
         <Button
           type="submit"
           className="mt-1 w-full"
-          disabled={register.isPending}
+          disabled={
+            register.isPending ||
+            !configReady ||
+            (captchaRequired && !captchaToken)
+          }
         >
           {register.isPending ? "Creating…" : "Create account"}
         </Button>

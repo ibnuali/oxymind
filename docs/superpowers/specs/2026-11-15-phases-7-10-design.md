@@ -108,3 +108,7 @@ Referensi integrasi (diperiksa saat planning; verifikasi ulang saat implementasi
 Pecah satu fase menjadi PR yang dapat diuji; jangan deploy empat fase sekaligus. Nomor migrasi yang diusulkan: `0002_map_versions.sql`, `0003_workspace_organization.sql`, `0004_ai_usage.sql`; gunakan nomor berikutnya jika repository berubah. Backup dan uji migrasi pada salinan data sebelum produksi. Rollback aplikasi harus mempertahankan schema tambahan, bukan menjalankan migrasi destruktif mundur.
 
 Implementer boleh memilih penempatan komponen kecil, detail visual yang mengikuti modal/panel yang ada, dan test harness lokal D1/R2 yang kompatibel dengan dependensi terpasang. Model AI dan aktivasi layanan berbayar tetap keputusan konfigurasi tersendiri. Tidak ada estimasi tanggal karena kapasitas kerja dan model AI belum ditentukan.
+
+## Review planning
+
+Builder check independen pada 2026-11-15 tidak menemukan pertanyaan penghambat dalam empat cakupan yang disepakati. Self-review rencana memeriksa coverage spec, konsistensi interface lintas fase, skenario kegagalan, dan tautan dokumen. Baseline tes di atas adalah hasil sebelum perubahan paralel branding/auth di workspace; jalankan kembali baseline saat memulai implementasi. Persetujuan cakupan tidak berarti aktivasi AI atau deployment telah diminta.

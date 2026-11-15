@@ -104,13 +104,20 @@ async function request<T>(
 
 export const api = {
   auth: {
+    config: () =>
+      request<{ turnstileSiteKey: string | null }>("/api/auth/config"),
     me: () => request<{ user: User }>("/api/auth/me"),
     login: (input: { email: string; password: string }) =>
       request<{ user: User }>("/api/auth/login", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    register: (input: { name: string; email: string; password: string }) =>
+    register: (input: {
+      name: string;
+      email: string;
+      password: string;
+      turnstileToken?: string;
+    }) =>
       request<{ user: User }>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify(input),

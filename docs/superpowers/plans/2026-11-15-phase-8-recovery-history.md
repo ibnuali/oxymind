@@ -39,7 +39,7 @@
 - `DraftRepository`: `put(draft): Promise<void>`, `list(userId,mapId): Promise<LocalDraft[]>`, `acknowledge(key,sentRevision,newBaseVersion): Promise<void>`, `remove(key): Promise<void>`, `clearUser(userId): Promise<void>`.
 - `acknowledge` menghapus hanya revision yang sama; revision lebih baru dipertahankan dan baseVersion diperbarui ke versi server yang baru di-ack dalam satu transaksi.
 - `createSaveController(deps: {repository:DraftRepository; key:DraftKey; initialVersion:number; save:(doc:Doc,baseVersion:number)=>Promise<{version:number}>; onState:(s:SaveStatus)=>void}): SaveController`.
-- `SaveController`: `changed(doc:Doc):void`, `flush():Promise<void>`, `retry():void`, `pause():void`, `dispose():Promise<void>`. `SaveStatus = {remote:"idle"|"saving"|"saved"|"retrying"|"error"|"conflict"; local:"pending"|"saved"|"error"; version:number; conflictVersion:number|null}`.
+- `SaveController`: `changed(doc:Doc):void`, `flush():Promise<void>`, `retry():void`, `pause():void`, `settle():Promise<void>`, `resume():void`, `resetBase(doc:Doc,version:number):void`, `overwrite(doc:Doc,expectedVersion:number):Promise<void>`, `dispose():Promise<void>`. `settle` menunggu request berjalan selesai; `resetBase` hanya saat paused dan settled, tidak menjadwalkan save; `overwrite` memakai CAS dan tetap dapat kembali 409. `SaveStatus = {remote:"idle"|"saving"|"saved"|"retrying"|"error"|"conflict"; local:"pending"|"saved"|"error"; version:number; conflictVersion:number|null}`.
 
 - [ ] Tulis tes fake-indexeddb dan fake timers. Kasus inti setelah save revision 1 pending lalu revision 2 muncul:
   ```ts
@@ -59,7 +59,7 @@
 
 **Interfaces:**
 - Tabel `map_versions(id,map_id,source_version,title,doc,created_at,reason)`; FK map cascade, UNIQUE `(map_id,source_version)`, index `(map_id,created_at DESC,id)`; reason `autosave|rename|restore`.
-- `saveMapRevision(env:AppEnv, input:{ownerId:string; mapId:string; baseVersion:number; doc:Doc; reason:"autosave"|"rename"|"restore"; now:number}): Promise<{version:number; updatedAt:number; title:string}>`; 409 jika CAS gagal, 404 map trash/bukan owner.
+- `saveMapRevision(env:AppEnv, input:{ownerId:string; mapId:string; baseVersion:number; doc:Doc; starred?:boolean; reason:"autosave"|"rename"|"restore"; now:number}): Promise<{version:number; updatedAt:number; title:string}>`; 409 jika CAS gagal, 404 map trash/bukan owner.
 - `GET /api/maps/:id/versions` → `{versions: VersionSummary[]}` maksimal 20; `VersionSummary={id:string;sourceVersion:number;title:string;createdAt:number;reason:string}`.
 - `GET /api/maps/:id/versions/:versionId` → `{version:VersionSummary & {doc:Doc}}`.
 - `POST /api/maps/:id/versions/:versionId/restore` body `{baseVersion:number}` → `{map:ApiMap}` dengan version meningkat.
@@ -72,7 +72,7 @@
   ```
   Uji dua request bersamaan, trash race, owner lain, purge cascade, retain20/30hari, dan gambar hanya ada di checkpoint.
 - [ ] Jalankan `bun run test -- tests/server/versions.test.ts`; harapkan FAIL.
-- [ ] Tambah migrasi dan layanan batch D1 atomik: conditional insert/upsert checkpoint memeriksa owner/version/trash, lalu conditional UPDATE dengan predicate yang sama. Semua `doc` dan rename writes melewati layanan ini; wajib baseVersion untuk keduanya. Star-only tetap di luar versi dokumen, metadata lain tidak tertimpa. Baca hasil `meta.changes` untuk menentukan 409 dan rollback on SQL error.
+- [ ] Tambah migrasi dan layanan batch D1 atomik: conditional insert/upsert checkpoint memeriksa owner/version/trash, lalu conditional UPDATE dengan predicate yang sama. Semua `doc` dan rename writes melewati layanan ini; wajib baseVersion untuk keduanya. Star-only tetap di luar versi dokumen; PATCH yang menggabungkan Doc dan starred meneruskan optional starred ke layanan, hanya mengubahnya jika diminta. Metadata lain tidak tertimpa. Baca hasil `meta.changes` untuk menentukan 409 dan rollback on SQL error.
 - [ ] Implementasi endpoint dengan validator fase 7; restore mempertahankan metadata map dan memeriksa attachment. Pruning 20 dilakukan setelah checkpoint dalam transaksi; maintenance menghapus checkpoint >30 hari. Jangan GC attachment yang masih milik map aktif hanya karena hilang dari Doc terbaru.
 - [ ] Jalankan migration pada DB kosong dan fixture fase 6, tes, typecheck; harapkan PASS. Commit `feat: add transactional map checkpoints and restore`.
 

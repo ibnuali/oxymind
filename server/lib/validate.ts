@@ -5,6 +5,7 @@ export const registerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   email: z.string().trim().max(254).email(),
   password: z.string().min(8).max(128),
+  turnstileToken: z.string().trim().max(4096).optional(),
 });
 
 export const loginSchema = z.object({

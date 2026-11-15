@@ -15,6 +15,7 @@ import {
 } from "./api";
 
 export const queryKeys = {
+  authConfig: ["auth-config"] as const,
   me: ["me"] as const,
   maps: (filter: MapFilter, query: string, sort: MapSort) =>
     ["maps", filter, query, sort] as const,
@@ -23,6 +24,15 @@ export const queryKeys = {
 
 function invalidateMapLists(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ["maps"] });
+}
+
+export function useAuthConfig() {
+  return useQuery({
+    queryKey: queryKeys.authConfig,
+    queryFn: () => api.auth.config(),
+    staleTime: Infinity,
+    retry: false,
+  });
 }
 
 export function useMe() {
