@@ -1,4 +1,5 @@
 import { RecoveryDialog } from "./recovery/RecoveryDialog";
+import { AiPanel } from "./panels/AiPanel";
 import { HistoryPanel } from "./panels/HistoryPanel";
 import { validateDoc } from "@shared/validation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -509,7 +510,9 @@ function EditorSession({ map }: { map: MapDetail }) {
 
         {panel ? (
           <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl md:static md:z-auto md:shadow-none">
-            {panel === "markers" ? (
+            {panel === "ai" ? (
+              <AiPanel mapId={map.id} onClose={() => setPanel(null)} />
+            ) : panel === "markers" ? (
               <MarkerPanel
                 sheet={sheet}
                 selectedIds={selectedIds}

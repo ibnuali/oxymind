@@ -30,7 +30,7 @@ import { useClickOutside } from "@/lib/useClickOutside";
 import { cn } from "@/lib/utils";
 import type { ExportFormat } from "../export/exporters";
 
-export type EditorPanel = "markers" | "style" | "note" | "outliner";
+export type EditorPanel = "ai" | "markers" | "style" | "note" | "outliner";
 
 const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
   { format: "png", label: "PNG image" },
@@ -134,6 +134,7 @@ export function EditorHeader({
     disabled?: boolean;
     dividerBefore?: boolean;
   }[] = [
+    { label: "Expand with AI", run: () => onOpenPanel?.("ai") },
     { label: "Marker", run: () => onOpenPanel?.("markers") },
     { label: "Style", run: () => onOpenPanel?.("style") },
     { label: "Note", run: () => onOpenPanel?.("note") },
@@ -284,6 +285,7 @@ export function EditorHeader({
       </div>
 
       <div className="flex items-center justify-end gap-0.5">
+        <Button size="sm" onClick={() => onOpenPanel?.("ai")} aria-pressed={activePanel === "ai"}>AI</Button>
         <Button size="sm" onClick={onHistory}>
           History
         </Button>
