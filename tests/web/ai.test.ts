@@ -674,15 +674,3 @@ test("status started before inference cannot overwrite its newer quota", async (
   );
   expect(screen.getByText("19 attempts remaining today (UTC).")).toBeTruthy();
 });
-
-test('lost create response warns about possible committed map and links workspace without retry',async()=>{
- let imports=0;
- vi.stubGlobal('fetch',async(url:string)=>{
-  if(url==='/api/ai/status')return json({enabled:true,remainingToday:20});
-  if(url==='/api/ai/proposals')return json({requestId:'lost',proposal:generated,remainingToday:19});
-  if(url==='/api/maps/import'){imports++;throw new TypeError('Response lost after commit');}
-  throw Error(url);
- });
- mount(h(AiPage));fireEvent.change(screen.getByLabelText('Prompt'),{target:{value:'Ideas'}});await submit();await screen.findByText('Learning / Belajar');fireEvent.click(screen.getByRole('button',{name:'Create map'}));fireEvent.click(screen.getByRole('button',{name:'Confirm create'}));
- await screen.findByText(/may already have been created/);expect(screen.getByRole('link',{name:'Check workspace'}).getAttribute('href')).toBe('/maps');expect(imports).toBe(1);
-});

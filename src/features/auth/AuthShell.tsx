@@ -27,7 +27,7 @@ export function AuthShell({
           </span>
         </div>
 
-        <div className="rounded-2xl border border-dash-border bg-dash-card/90 p-3 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop-blur">
+        <div className="rounded-2xl border border-dash-border bg-dash-card/90 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop-blur">
           <h1 className="text-xl font-semibold tracking-tight text-dash-text">
             {title}
           </h1>

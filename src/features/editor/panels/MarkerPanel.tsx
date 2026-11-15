@@ -141,7 +141,7 @@ export function MarkerPanel({
                   </h3>
                   <div
                     className={cn(
-                      "touch-grid grid gap-1.5",
+                      "grid gap-1.5",
                       group.id === "symbol" || group.id === "task"
                         ? "grid-cols-7"
                         : "grid-cols-7",
@@ -195,7 +195,7 @@ export function MarkerPanel({
                   ? "Add a sticker to the selected topics."
                   : "Add a decorative illustration to the selected topics."}
               </p>
-              <div className="touch-grid grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-1.5">
                 {(tab === "sticker" ? STICKERS : ILLUSTRATIONS).map(
                   (sticker) => (
                     <button

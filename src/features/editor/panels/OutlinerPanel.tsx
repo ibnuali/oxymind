@@ -27,7 +27,7 @@ function OutlinerRow({
           "group flex items-center gap-0.5 rounded-md py-1 pr-1.5 transition-colors",
           selected ? "bg-brand/10 text-chrome-text" : "hover:bg-chrome-hover",
         )}
-        style={{ paddingLeft: 4 + Math.min(depth,6) * 12 }}
+        style={{ paddingLeft: 4 + depth * 12 }}
       >
         {hasChildren ? (
           <button

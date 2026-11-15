@@ -15,7 +15,7 @@ export function AiPreview({ proposal }: { proposal: AiProposal }) {
   return (
     <section
       aria-label="AI proposal preview"
-      className="ai-preview space-y-3 break-words rounded-lg border border-chrome-border p-3 text-sm"
+      className="space-y-3 rounded-lg border border-chrome-border p-3 text-sm"
     >
       <p className="text-chrome-muted">
         Review this suggestion before applying it.

@@ -40,15 +40,6 @@ Phases 7–10 are implemented on this branch and verified with local harnesses. 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
 for dependencies, API/data changes, test cases, and release criteria.
 
-## Phase 11 planning
-
-Phase 11 focuses on responsive layouts and comfortable core editing on phones:
-touch controls, safe canvas gestures, keyboard-aware text editing, and accessible
-workspace/editor dialogs. See the [mobile usability design](docs/superpowers/specs/2026-11-16-phase-11-mobile-usability-design.md)
-and [six-task implementation plan](docs/superpowers/plans/2026-11-16-phase-11-mobile-usability.md).
-This phase is planned, not implemented; browser and real-device validation are
-required before completion.
-
 ## AI proposals (off by default)
 
 Open **Oxymind AI** in the workspace to enter a prompt, Generate, review the plain-text preview, then choose **Create map → Confirm create**. Creation uses the import pipeline with new identities. In the editor choose **AI**, select one topic, review the text context, Generate, then **Apply** to append children. Existing children and unrelated branches remain. One Undo restores the document before Apply; normal autosave, local draft recovery and server checkpoints still apply. Preview and inference never write a map. Switching map/sheet or changing the selected subtree discards the proposal; generate again for the new target.
@@ -429,24 +420,3 @@ and populated phase8 upgrades are exercised locally, preserving documents,
 attachments and checkpoints. Back up and verify a production copy before any live
 migration; application rollback must retain the additive schema. No live migration
 or browser audit is implied by the local smoke results.
-
-### Fase 11 — penggunaan mobile
-
-Implementasi lokal menyediakan navigasi/filter workspace adaptif, menu editor,
-Undo/Redo dan toolbar topic, panel modal/docked, pan/pinch tanpa drag topic sentuh,
-Move dan multi-selection eksplisit, serta editor teks Save/Cancel di luar transform.
-Editor teks modal dipilih saat sesi mulai pada lebar <1024 px atau coarse pointer;
-rotasi/resize tidak mengganti surface. Teks baru masuk autosave setelah Save.
-Schema-v1, API, debounce autosave/recovery dan AI off tetap dipertahankan.
-
-- [Desain fase 11](docs/superpowers/specs/2026-11-16-phase-11-mobile-usability-design.md)
-- [Rencana enam task](docs/superpowers/plans/2026-11-16-phase-11-mobile-usability.md)
-- [Laporan validasi dan gate PENDING](docs/superpowers/reports/2026-11-16-phase-11-mobile-validation.md)
-
-Jalankan `bun run test:phase11` untuk sembilan file regresi mobile, lalu seluruh
-suite/typecheck/build dan smoke import/recovery/workspace/AI. Bukti Chromium lokal
-memakai fixture dan emulasi viewport; gate Safari iOS/Chrome Android nyata,
-keyboard/IME native, pinch dan performa perangkat masih **PENDING**. Fase ini belum
-release-ready. Review independen selesai dan tiga temuan Important telah diperbaiki;
-fokus awal textarea masih menjadi tindak lanjut minor. Tidak ada deployment atau
-aktivasi live AI dalam pekerjaan ini.

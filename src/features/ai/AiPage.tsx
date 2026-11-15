@@ -35,7 +35,7 @@ export default function AiPage() {
     } catch {
       if (mounted.current)
         setError(
-          "The response was lost or creation failed. This map may already have been created. Check your workspace before trying again.",
+          "Could not create this map. Your current maps are unchanged. Try again.",
         );
     } finally {
       creating.current = false;
@@ -77,7 +77,7 @@ export default function AiPage() {
           >
             Back to preview
           </Button>
-          {error ? <div role="alert" className="mt-3 break-words"><p>{error}</p><Link className="inline-flex min-h-11 items-center underline" to="/maps">Check workspace</Link></div> : null}
+          {error ? <p role="alert">{error}</p> : null}
         </Modal>
       ) : null}
     </main>

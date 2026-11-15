@@ -19,8 +19,7 @@
     "smoke:import": "vitest run tests/server/import-smoke.test.ts",
     "smoke:recovery": "vitest run tests/smoke/recovery-smoke.test.ts tests/web/autosave.test.ts tests/web/draftRepository.test.ts tests/web/recovery.test.ts tests/server/versions.test.ts tests/web/accountWriters.test.ts tests/web/thumbnail.test.ts tests/web/mapCache.test.ts",
     "smoke:workspace": "vitest run tests/smoke/workspace-smoke.test.ts tests/server/workspace-metadata.test.ts tests/server/map-listing.test.ts tests/server/map-bulk.test.ts tests/web/workspace.test.ts tests/web/workspace-components.test.ts tests/web/organization-dialog.test.ts",
-    "smoke:ai": "vitest run tests/smoke/ai-smoke.test.ts tests/server/ai-routes.test.ts tests/server/ai-usage.test.ts tests/server/ai-provider.test.ts tests/server/ai-proposal.test.ts tests/web/ai.test.ts",
-    "test:phase11": "vitest run tests/web/mobile-layout.test.ts tests/web/overlay.test.ts tests/web/mobile-workspace.test.ts tests/web/mobile-editor-chrome.test.ts tests/web/mobile-share.test.ts tests/web/touch-gestures.test.ts tests/web/mobile-canvas.test.ts tests/web/mobile-topic-editor.test.ts tests/web/mobile-flows.test.ts"
+    "smoke:ai": "vitest run tests/smoke/ai-smoke.test.ts tests/server/ai-routes.test.ts tests/server/ai-usage.test.ts tests/server/ai-provider.test.ts tests/server/ai-proposal.test.ts tests/web/ai.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

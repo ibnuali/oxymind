@@ -1,4 +1,3 @@
-import { isModalOverlayActive } from "@/components/ui/overlay";
 import {
   addChild,
   addSibling,
@@ -24,7 +23,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 export function attachEditorKeymap(store: EditorStoreApi): () => void {
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (isModalOverlayActive() || event.isComposing || isInteractiveTarget(event.target)) return;
+    if (event.isComposing || isInteractiveTarget(event.target)) return;
 
     const state = store.getState();
     const selectedId = state.selectedIds[0];

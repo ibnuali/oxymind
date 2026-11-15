@@ -31,7 +31,7 @@ export function HistoryPreview({ doc }: { doc: Doc }) {
   return (
     <>
       {doc.sheets.map((s) => (
-        <section key={s.id} className="history-preview break-words">
+        <section key={s.id}>
           <h3>{s.title}</h3>
           <ul>
             <Outline topic={s.root} />

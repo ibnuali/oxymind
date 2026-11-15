@@ -131,7 +131,6 @@ function TopicContent({
           <button
             type="button"
             aria-label="Open link"
-            data-topic-link
             title={link}
             className="flex size-3.5 shrink-0 items-center justify-center rounded-sm text-[#2563eb] transition-colors hover:text-[#1d4ed8]"
             onPointerDown={(event) => event.stopPropagation()}
