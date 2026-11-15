@@ -1,0 +1,167 @@
+import type { Doc } from "@shared/doc";
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: number;
+}
+
+export interface MapSummary {
+  id: string;
+  title: string;
+  starred: boolean;
+  trashedAt: number | null;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+  lastOpenedAt: number | null;
+  thumbnailUrl: string | null;
+}
+
+export interface MapDetail extends MapSummary {
+  doc: Doc;
+}
+
+export type MapFilter = "recent" | "all" | "starred" | "shared" | "trash";
+export type MapSort = "recent" | "created" | "title";
+
+export interface MapUpdateInput {
+  title?: string;
+  doc?: Doc;
+  starred?: boolean;
+  baseVersion?: number;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+  readonly version: number | undefined;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown,
+    version?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+    this.version = version;
+  }
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    ...options,
+    headers: {
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...options.headers,
+    },
+  });
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        error?: { code?: string; message?: string; details?: unknown };
+        version?: number;
+      }
+    | null;
+
+  if (!response.ok) {
+    throw new ApiError(
+      response.status,
+      data?.error?.code ?? "REQUEST_FAILED",
+      data?.error?.message ?? "Request failed",
+      data?.error?.details,
+      data?.version,
+    );
+  }
+
+  return data as T;
+}
+
+export const api = {
+  auth: {
+    me: () => request<{ user: User }>("/api/auth/me"),
+    login: (input: { email: string; password: string }) =>
+      request<{ user: User }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    register: (input: { name: string; email: string; password: string }) =>
+      request<{ user: User }>("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    logout: () =>
+      request<void>("/api/auth/logout", { method: "POST" }),
+  },
+  maps: {
+    list: (input: {
+      filter: MapFilter;
+      q?: string;
+      sort: MapSort;
+    }) => {
+      const params = new URLSearchParams({
+        filter: input.filter,
+        sort: input.sort,
+      });
+      if (input.q) params.set("q", input.q);
+
+      return request<{ maps: MapSummary[] }>(
+        `/api/maps?${params.toString()}`,
+      );
+    },
+    get: (id: string) =>
+      request<{ map: MapDetail }>(`/api/maps/${encodeURIComponent(id)}`),
+    create: (input: { templateId?: string; title?: string }) =>
+      request<{ map: MapDetail }>("/api/maps", {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    update: (
+      id: string,
+      input: MapUpdateInput,
+      init?: { keepalive?: boolean },
+    ) =>
+      request<{
+        version: number;
+        updatedAt: number;
+        title: string;
+        starred: boolean;
+      }>(`/api/maps/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+        keepalive: init?.keepalive,
+      }),
+    duplicate: (id: string) =>
+      request<{ map: MapDetail }>(
+        `/api/maps/${encodeURIComponent(id)}/duplicate`,
+        { method: "POST" },
+      ),
+    trash: (id: string) =>
+      request<void>(`/api/maps/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    purge: (id: string) =>
+      request<void>(`/api/maps/${encodeURIComponent(id)}?purge=1`, {
+        method: "DELETE",
+      }),
+    restore: (id: string) =>
+      request<void>(`/api/maps/${encodeURIComponent(id)}/restore`, {
+        method: "POST",
+      }),
+  },
+};

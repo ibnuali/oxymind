@@ -1,0 +1,482 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import type { Sheet } from "@shared/doc";
+import { computeLayout, type LayoutNode } from "@shared/layout";
+import type { Theme } from "@shared/themes";
+import { cn } from "@/lib/utils";
+import { useEditorStore, useEditorStoreApi } from "../EditorStoreProvider";
+import {
+  addChild,
+  addSibling,
+  commitEdit,
+  dropTopic,
+  toggleCollapsed,
+} from "../actions";
+import { attachEditorKeymap } from "../keymap";
+import { DropIndicator } from "./DropIndicator";
+import { EdgeLayer } from "./EdgeLayer";
+import { findDropTarget, type DropTarget } from "./hitTest";
+import { InlineEditor } from "./InlineEditor";
+import { NodeLayer } from "./NodeLayer";
+import { SelectionOverlay } from "./SelectionOverlay";
+import { useTopicSizes } from "./measure";
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4;
+const FIT_PADDING = 64;
+
+export interface ViewportState {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface MindMapHandle {
+  fit(): void;
+  setZoom(zoom: number): void;
+  zoomIn(): void;
+  zoomOut(): void;
+}
+
+interface MindMapCanvasProps {
+  sheet: Sheet;
+  theme: Theme;
+  onZoomChange?: (zoom: number) => void;
+  className?: string;
+}
+
+function clampZoom(value: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+}
+
+function zoomAtPoint(
+  viewport: ViewportState,
+  zoom: number,
+  pointX: number,
+  pointY: number,
+): ViewportState {
+  const worldX = (pointX - viewport.x) / viewport.zoom;
+  const worldY = (pointY - viewport.y) / viewport.zoom;
+
+  return {
+    zoom,
+    x: pointX - worldX * zoom,
+    y: pointY - worldY * zoom,
+  };
+}
+
+export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
+  function MindMapCanvas({ sheet, theme, onZoomChange, className }, ref) {
+    const store = useEditorStoreApi();
+    const selectedIds = useEditorStore((state) => state.selectedIds);
+    const editingId = useEditorStore((state) => state.editingId);
+
+    const containerRef = useRef<HTMLDivElement>(null);
+    const { registerSize, sizeMap } = useTopicSizes();
+    const layout = useMemo(
+      () => computeLayout(sheet, sizeMap, sheet.layout),
+      [sheet, sizeMap],
+    );
+
+    const [viewport, setViewport] = useState<ViewportState>({
+      x: 0,
+      y: 0,
+      zoom: 0.75,
+    });
+    const [isPanning, setIsPanning] = useState(false);
+    const [draggingId, setDraggingId] = useState<string | null>(null);
+    const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+
+    const hasFitted = useRef(false);
+    const panRef = useRef<{
+      pointerId: number;
+      startX: number;
+      startY: number;
+      originX: number;
+      originY: number;
+      moved: boolean;
+    } | null>(null);
+    const dragCleanupRef = useRef<(() => void) | null>(null);
+
+    const fit = useCallback(() => {
+      const element = containerRef.current;
+      if (!element) return;
+
+      const width = element.clientWidth;
+      const height = element.clientHeight;
+      if (width === 0 || height === 0) return;
+
+      const zoom = clampZoom(
+        Math.min(
+          (width - FIT_PADDING * 2) / layout.bounds.w,
+          (height - FIT_PADDING * 2) / layout.bounds.h,
+          1.15,
+        ),
+      );
+
+      setViewport({
+        zoom,
+        x: (width - layout.bounds.w * zoom) / 2,
+        y: (height - layout.bounds.h * zoom) / 2,
+      });
+    }, [layout.bounds.w, layout.bounds.h]);
+
+    const zoomBy = useCallback((factor: number) => {
+      const element = containerRef.current;
+      if (!element) return;
+
+      const centerX = element.clientWidth / 2;
+      const centerY = element.clientHeight / 2;
+      setViewport((current) =>
+        zoomAtPoint(
+          current,
+          clampZoom(current.zoom * factor),
+          centerX,
+          centerY,
+        ),
+      );
+    }, []);
+
+    const setZoom = useCallback((value: number) => {
+      const element = containerRef.current;
+      if (!element) return;
+
+      const centerX = element.clientWidth / 2;
+      const centerY = element.clientHeight / 2;
+      setViewport((current) =>
+        zoomAtPoint(current, clampZoom(value), centerX, centerY),
+      );
+    }, []);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        fit,
+        setZoom,
+        zoomIn: () => zoomBy(1.2),
+        zoomOut: () => zoomBy(1 / 1.2),
+      }),
+      [fit, setZoom, zoomBy],
+    );
+
+    useEffect(() => attachEditorKeymap(store), [store]);
+
+    useEffect(() => {
+      return () => {
+        dragCleanupRef.current?.();
+      };
+    }, []);
+
+    useEffect(() => {
+      hasFitted.current = false;
+    }, [sheet.id]);
+
+    useEffect(() => {
+      if (hasFitted.current) return;
+
+      const frame = requestAnimationFrame(() => {
+        if (hasFitted.current) return;
+        fit();
+        hasFitted.current = true;
+      });
+
+      return () => cancelAnimationFrame(frame);
+    }, [fit]);
+
+    useEffect(() => {
+      onZoomChange?.(viewport.zoom);
+    }, [viewport.zoom, onZoomChange]);
+
+    useEffect(() => {
+      const element = containerRef.current;
+      if (!element) return;
+
+      const handleWheel = (event: WheelEvent) => {
+        event.preventDefault();
+
+        if (event.ctrlKey || event.metaKey) {
+          const rect = element.getBoundingClientRect();
+          const pointX = event.clientX - rect.left;
+          const pointY = event.clientY - rect.top;
+          const factor = Math.exp(-event.deltaY * 0.0015);
+          setViewport((current) =>
+            zoomAtPoint(
+              current,
+              clampZoom(current.zoom * factor),
+              pointX,
+              pointY,
+            ),
+          );
+          return;
+        }
+
+        setViewport((current) => ({
+          ...current,
+          x: current.x - event.deltaX,
+          y: current.y - event.deltaY,
+        }));
+      };
+
+      element.addEventListener("wheel", handleWheel, { passive: false });
+      return () => element.removeEventListener("wheel", handleWheel);
+    }, []);
+
+    const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 && event.button !== 1) return;
+      if ((event.target as HTMLElement).closest("[data-topic-node]")) return;
+
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      panRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: viewport.x,
+        originY: viewport.y,
+        moved: false,
+      };
+      setIsPanning(true);
+    };
+
+    const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+      const pan = panRef.current;
+      if (!pan) return;
+
+      const deltaX = event.clientX - pan.startX;
+      const deltaY = event.clientY - pan.startY;
+
+      if (!pan.moved && Math.hypot(deltaX, deltaY) > 3) {
+        pan.moved = true;
+      }
+
+      setViewport((current) => ({
+        ...current,
+        x: pan.originX + deltaX,
+        y: pan.originY + deltaY,
+      }));
+    };
+
+    const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+      const pan = panRef.current;
+      if (!pan) return;
+
+      if (event.currentTarget.hasPointerCapture(pan.pointerId)) {
+        event.currentTarget.releasePointerCapture(pan.pointerId);
+      }
+
+      panRef.current = null;
+      setIsPanning(false);
+
+      if (!pan.moved) {
+        store.getState().select([]);
+      }
+    };
+
+    const handleNodePointerDown = (
+      event: ReactPointerEvent<HTMLDivElement>,
+      node: LayoutNode,
+    ) => {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+
+      if (editingId === node.id || dragCleanupRef.current) return;
+
+      const state = store.getState();
+
+      if (event.shiftKey) {
+        state.toggleSelected(node.id);
+        return;
+      }
+
+      if (!state.selectedIds.includes(node.id)) {
+        state.selectOnly(node.id);
+      }
+
+      if (node.depth === 0) return;
+
+      event.preventDefault();
+
+      const pointerId = event.pointerId;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let moved = false;
+      let latestTarget: DropTarget | null = null;
+      let latestPoint = { x: startX, y: startY };
+      let frame = 0;
+
+      const updateTarget = () => {
+        const element = containerRef.current;
+        if (!element) return;
+
+        const rect = element.getBoundingClientRect();
+        const point = {
+          x: (latestPoint.x - rect.left - viewport.x) / viewport.zoom,
+          y: (latestPoint.y - rect.top - viewport.y) / viewport.zoom,
+        };
+        const target = findDropTarget(
+          layout.order,
+          point,
+          node.id,
+          node.topic,
+        );
+        latestTarget = target;
+        setDropTarget((current) =>
+          current?.targetId === target?.targetId &&
+          current?.zone === target?.zone
+            ? current
+            : target,
+        );
+      };
+
+      const handleMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return;
+
+        latestPoint = { x: moveEvent.clientX, y: moveEvent.clientY };
+
+        if (!moved) {
+          if (
+            Math.hypot(
+              moveEvent.clientX - startX,
+              moveEvent.clientY - startY,
+            ) < 4
+          ) {
+            return;
+          }
+          moved = true;
+          setDraggingId(node.id);
+        }
+
+        if (frame !== 0) return;
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          updateTarget();
+        });
+      };
+
+      const cleanup = () => {
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", handleFinish);
+        window.removeEventListener("pointercancel", handleFinish);
+        if (frame !== 0) cancelAnimationFrame(frame);
+        if (dragCleanupRef.current === cleanup) {
+          dragCleanupRef.current = null;
+        }
+      };
+
+      const handleFinish = (finishEvent: PointerEvent) => {
+        if (finishEvent.pointerId !== pointerId) return;
+
+        cleanup();
+
+        if (moved && latestTarget) {
+          dropTopic(store, node.id, latestTarget.targetId, latestTarget.zone);
+        }
+
+        setDraggingId(null);
+        setDropTarget(null);
+      };
+
+      dragCleanupRef.current = cleanup;
+      window.addEventListener("pointermove", handleMove);
+      window.addEventListener("pointerup", handleFinish);
+      window.addEventListener("pointercancel", handleFinish);
+    };
+
+    const handleNodeDoubleClick = (node: LayoutNode) => {
+      store.getState().beginEdit(node.id);
+    };
+
+    const selectedId =
+      selectedIds.length === 1 ? selectedIds[0] : undefined;
+
+    const handleAddChild = () => {
+      if (!selectedId) return;
+      const childId = addChild(store, selectedId);
+      if (childId) store.getState().beginEdit(childId);
+    };
+
+    const handleAddSibling = () => {
+      if (!selectedId) return;
+      const siblingId = addSibling(store, selectedId);
+      if (siblingId) store.getState().beginEdit(siblingId);
+    };
+
+    const editorNode = editingId ? layout.nodes.get(editingId) : undefined;
+
+    return (
+      <div
+        ref={containerRef}
+        role="application"
+        aria-label="Mind map canvas"
+        className={cn(
+          "relative h-full w-full touch-none overflow-hidden select-none",
+          className,
+        )}
+        style={{
+          background: theme.canvas,
+          cursor: isPanning ? "grabbing" : "grab",
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endPan}
+        onPointerCancel={endPan}
+      >
+        <div
+          className="absolute top-0 left-0 origin-top-left"
+          style={{
+            width: layout.bounds.w,
+            height: layout.bounds.h,
+            transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
+          }}
+        >
+          <EdgeLayer sheet={sheet} layout={layout} theme={theme} />
+          <NodeLayer
+            layout={layout}
+            theme={theme}
+            selectedIds={selectedIds}
+            editingId={editingId}
+            draggingId={draggingId}
+            onMeasure={registerSize}
+            onNodePointerDown={handleNodePointerDown}
+            onNodeDoubleClick={handleNodeDoubleClick}
+            onToggleCollapse={(node) => toggleCollapsed(store, node.id)}
+          />
+          <DropIndicator
+            layout={layout}
+            theme={theme}
+            target={draggingId ? dropTarget : null}
+          />
+          <SelectionOverlay
+            layout={layout}
+            selectedId={selectedId}
+            editing={editingId !== null}
+            onAddChild={handleAddChild}
+            onAddSibling={handleAddSibling}
+          />
+          {editorNode && editingId ? (
+            <InlineEditor
+              key={editingId}
+              node={editorNode}
+              theme={theme}
+              onCommit={(text) => commitEdit(store, editingId, text)}
+              onCancel={() => store.getState().endEdit()}
+              onCommitAndAddChild={(text) => {
+                commitEdit(store, editingId, text);
+                const childId = addChild(store, editingId);
+                if (childId) store.getState().beginEdit(childId);
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
+    );
+  },
+);

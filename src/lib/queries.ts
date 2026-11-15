@@ -1,0 +1,202 @@
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import {
+  ApiError,
+  api,
+  type MapDetail,
+  type MapFilter,
+  type MapSort,
+  type MapSummary,
+  type MapUpdateInput,
+} from "./api";
+
+export const queryKeys = {
+  me: ["me"] as const,
+  maps: (filter: MapFilter, query: string, sort: MapSort) =>
+    ["maps", filter, query, sort] as const,
+  map: (id: string) => ["map", id] as const,
+};
+
+function invalidateMapLists(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: ["maps"] });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: async () => {
+      try {
+        return (await api.auth.me()).user;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          return null;
+        }
+        throw error;
+      }
+    },
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+export function useMaps(
+  filter: MapFilter,
+  query: string,
+  sort: MapSort,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: queryKeys.maps(filter, query, sort),
+    queryFn: async () => {
+      const result = await api.maps.list({ filter, q: query, sort });
+      return result.maps;
+    },
+    enabled,
+  });
+}
+
+export function useMap(id: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.map(id ?? ""),
+    queryFn: async () => {
+      if (!id) throw new Error("Map id is required");
+      return (await api.maps.get(id)).map;
+    },
+    enabled: Boolean(id),
+    retry: false,
+  });
+}
+
+export function useCreateMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: { templateId?: string; title?: string }) =>
+      api.maps.create(input),
+    onSuccess: ({ map }) => {
+      client.setQueryData(queryKeys.map(map.id), map);
+      invalidateMapLists(client);
+    },
+  });
+}
+
+export function useUpdateMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, ...input }: { id: string } & MapUpdateInput) =>
+      api.maps.update(id, input),
+    onSuccess: (result, variables) => {
+      client.setQueriesData<MapSummary[]>({ queryKey: ["maps"] }, (maps) =>
+        maps?.map((map) =>
+          map.id === variables.id
+            ? {
+                ...map,
+                title: result.title,
+                starred: result.starred,
+                version: result.version,
+                updatedAt: result.updatedAt,
+              }
+            : map,
+        ),
+      );
+      client.setQueryData<MapDetail | undefined>(
+        queryKeys.map(variables.id),
+        (map) =>
+          map
+            ? {
+                ...map,
+                title: result.title,
+                starred: result.starred,
+                version: result.version,
+                updatedAt: result.updatedAt,
+              }
+            : map,
+      );
+      invalidateMapLists(client);
+    },
+  });
+}
+
+export function useDuplicateMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api.maps.duplicate(id),
+    onSuccess: ({ map }) => {
+      invalidateMapLists(client);
+      void client.invalidateQueries({ queryKey: queryKeys.map(map.id) });
+    },
+  });
+}
+
+export function useTrashMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api.maps.trash(id),
+    onSuccess: (_result, id) => {
+      client.removeQueries({ queryKey: queryKeys.map(id) });
+      invalidateMapLists(client);
+    },
+  });
+}
+
+export function useRestoreMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api.maps.restore(id),
+    onSuccess: () => invalidateMapLists(client),
+  });
+}
+
+export function usePurgeMap() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api.maps.purge(id),
+    onSuccess: () => invalidateMapLists(client),
+  });
+}
+
+export function useLogin() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: api.auth.login,
+    onSuccess: ({ user }) => {
+      client.setQueryData(queryKeys.me, user);
+      invalidateMapLists(client);
+    },
+  });
+}
+
+export function useRegister() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: api.auth.register,
+    onSuccess: ({ user }) => {
+      client.setQueryData(queryKeys.me, user);
+      invalidateMapLists(client);
+    },
+  });
+}
+
+export function useLogout() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: api.auth.logout,
+    onSuccess: () => {
+      client.setQueryData(queryKeys.me, null);
+      client.removeQueries({ queryKey: ["maps"] });
+      client.removeQueries({ queryKey: ["map"] });
+    },
+  });
+}
