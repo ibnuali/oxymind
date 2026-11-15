@@ -1,3 +1,4 @@
+import { validateDoc } from "@shared/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import type { EditorStoreApi } from "../store";
@@ -61,14 +62,14 @@ export function useAutosave({
       setSaveState("saving");
 
       const doc = store.getState().doc;
-      const serialized = JSON.stringify(doc);
+      const validation = validateDoc(doc);
 
-      if (serialized.length > 900_000) {
+      if (!validation.ok) {
         savingRef.current = false;
         dirtyRef.current = true;
         setSaveState("error");
         onErrorRef.current?.(
-          "This map is too large to save (over 900 KB). Remove an image or split the map.",
+          "This map needs repair before saving. Download JSON to preserve your work.",
         );
         return;
       }

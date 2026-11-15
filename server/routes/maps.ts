@@ -1,3 +1,4 @@
+import { validateDoc } from "../../shared/validation";
 import { Hono } from "hono";
 import type { Doc } from "../../shared/doc";
 import { createDocFromTemplate, type TemplateId } from "../../shared/templates";
@@ -274,22 +275,14 @@ maps.patch("/:id", async (context) => {
   const id = context.req.param("id");
   const data = await parseBody(context, updateMapSchema);
 
-  if (data.doc && data.doc.id !== id) {
-    throw new ApiError(
-      400,
-      "INVALID_DOCUMENT",
-      "Document id must match the map id",
-    );
+  let validatedDoc: Doc | undefined;
+  if (data.doc !== undefined) {
+    const result = validateDoc(data.doc);
+    if (!result.ok) throw new ApiError(result.issues.some(i => i.code === "DOCUMENT_TOO_LARGE") ? 413 : 400, "INVALID_DOCUMENT", "This map needs repair. Download JSON before making changes.", {issues:result.issues});
+    if (result.doc.id !== id) throw new ApiError(400,"INVALID_DOCUMENT","Document id must match the map id");
+    validatedDoc = result.doc;
   }
-
-  if (data.doc && JSON.stringify(data.doc).length > 900_000) {
-    throw new ApiError(
-      413,
-      "DOCUMENT_TOO_LARGE",
-      "Map documents must be under 900 KB",
-    );
-  }
-
+  const input = {...data, doc: validatedDoc};
   const row = await first<MapRow>(
     context.env.DB,
     "SELECT * FROM maps WHERE id = ? AND owner_id = ?",
@@ -303,8 +296,8 @@ maps.patch("/:id", async (context) => {
 
   const now = Date.now();
 
-  if (data.doc) {
-    const expectedVersion = data.baseVersion ?? row.version;
+  if (input.doc) {
+    const expectedVersion = input.baseVersion ?? row.version;
 
     if (expectedVersion !== row.version) {
       return context.json(
@@ -321,10 +314,10 @@ maps.patch("/:id", async (context) => {
       );
     }
 
-    const title = (data.title ?? data.doc.title).slice(0, 200);
+    const title = (input.title ?? input.doc.title).slice(0, 200);
     const starred =
-      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
-    const layout = data.doc.sheets[0]?.layout ?? row.layout;
+      input.starred === undefined ? row.starred : input.starred ? 1 : 0;
+    const layout = input.doc.sheets[0]?.layout ?? row.layout;
     const nextVersion = row.version + 1;
 
     const result = await context.env.DB.prepare(
@@ -334,7 +327,7 @@ maps.patch("/:id", async (context) => {
     )
       .bind(
         title,
-        JSON.stringify(data.doc),
+        JSON.stringify(input.doc),
         layout,
         starred,
         now,
@@ -374,10 +367,10 @@ maps.patch("/:id", async (context) => {
     });
   }
 
-  if (data.title !== undefined) {
-    const title = data.title.slice(0, 200);
+  if (input.title !== undefined) {
+    const title = input.title.slice(0, 200);
     const starred =
-      data.starred === undefined ? row.starred : data.starred ? 1 : 0;
+      input.starred === undefined ? row.starred : input.starred ? 1 : 0;
     const doc = JSON.parse(row.doc) as Doc;
     const renamed: Doc = {
       ...doc,
@@ -435,7 +428,7 @@ maps.patch("/:id", async (context) => {
     });
   }
 
-  const starred = data.starred ? 1 : 0;
+  const starred = input.starred ? 1 : 0;
   const result = await context.env.DB.prepare(
     `UPDATE maps SET starred = ?, updated_at = ?
      WHERE id = ? AND owner_id = ?`,

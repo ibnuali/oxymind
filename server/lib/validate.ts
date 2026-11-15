@@ -19,30 +19,10 @@ export const createMapSchema = z.object({
   templateId: z.enum(TEMPLATE_IDS).optional(),
 });
 
-const docSchema = z.object({
-  schemaVersion: z.literal(1),
-  id: z.string().min(1),
-  title: z.string().max(200),
-  themeId: z.string().min(1).max(50),
-  sheets: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        title: z.string().max(200),
-        layout: z.enum(["unbalanced", "balanced", "org"]),
-        root: z.any(),
-        relationships: z.array(z.any()),
-        summaries: z.array(z.any()),
-        boundaries: z.array(z.any()),
-      }),
-    )
-    .min(1),
-});
-
 export const updateMapSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
-    doc: docSchema.optional(),
+    doc: z.unknown().optional(),
     starred: z.boolean().optional(),
     baseVersion: z.number().int().positive().optional(),
   })
@@ -53,3 +33,5 @@ export const updateMapSchema = z
       value.starred !== undefined,
     { message: "No fields to update" },
   );
+
+export const importMapSchema = z.strictObject({doc: z.unknown()});

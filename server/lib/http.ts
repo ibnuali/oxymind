@@ -24,26 +24,36 @@ export class ApiError extends Error {
   }
 }
 
-const MAX_BODY_BYTES = 1_000_000;
+export const MAX_BODY_BYTES = 1_000_000;
 
 export async function parseBody<T>(
   context: Context<AppContext>,
   schema: ZodType<T>,
 ): Promise<T> {
-  let text: string;
+  const reader = context.req.raw.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
   try {
-    text = await context.req.text();
-  } catch {
+    if (reader) while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new ApiError(413, "PAYLOAD_TOO_LARGE", "Request body exceeds 1,000,000 UTF-8 bytes");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(400, "INVALID_BODY", "Request body could not be read");
-  }
-
-  if (text.length > MAX_BODY_BYTES) {
-    throw new ApiError(
-      413,
-      "PAYLOAD_TOO_LARGE",
-      "Request body must be under 1 MB",
-    );
-  }
+  } finally { reader?.releaseLock(); }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let text: string;
+  try { text = new TextDecoder("utf-8", {fatal:true, ignoreBOM:false}).decode(bytes); }
+  catch { throw new ApiError(400, "INVALID_BODY", "Request body must use UTF-8"); }
 
   let body: unknown;
   try {
