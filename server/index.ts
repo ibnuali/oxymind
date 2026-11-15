@@ -1,3 +1,7 @@
+import aiRoutes from "./routes/ai";
+import folders from "./routes/folders";
+import tags from "./routes/tags";
+import versionRoutes from "./routes/versions";
 import { Hono } from "hono";
 import type { AppContext, AppEnv } from "./env";
 import { ApiError, apiErrorResponse } from "./lib/http";
@@ -54,7 +58,11 @@ app.get("/api/health", (context) =>
   context.json({ ok: true, service: "oxymind" }),
 );
 
+app.route("/api/ai", aiRoutes);
+app.route("/api/folders", folders);
+app.route("/api/tags", tags);
 app.route("/api/auth", authRoutes);
+app.route("/api/maps", versionRoutes);
 app.route("/api/maps", mapRoutes);
 app.route("/api/files", fileRoutes);
 app.route("/api/share", shareRoutes);

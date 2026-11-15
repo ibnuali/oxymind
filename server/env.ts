@@ -6,6 +6,9 @@ export interface AuthUser {
 }
 
 export interface AppEnv {
+  AI?: Ai;
+  AI_ENABLED?: string;
+  AI_MODEL?: string;
   DB: D1Database;
   BUCKET: R2Bucket;
   SESSION_SECRET: string;

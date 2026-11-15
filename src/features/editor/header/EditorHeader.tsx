@@ -30,7 +30,7 @@ import { useClickOutside } from "@/lib/useClickOutside";
 import { cn } from "@/lib/utils";
 import type { ExportFormat } from "../export/exporters";
 
-export type EditorPanel = "markers" | "style" | "note" | "outliner";
+export type EditorPanel = "ai" | "markers" | "style" | "note" | "outliner";
 
 const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
   { format: "png", label: "PNG image" },
@@ -71,11 +71,7 @@ function ToolbarButton({
 }
 
 export type HeaderSaveState =
-  | "idle"
-  | "saving"
-  | "saved"
-  | "error"
-  | "conflict";
+  "idle" | "saving" | "retrying" | "saved" | "error" | "conflict";
 
 export function EditorHeader({
   title,
@@ -93,8 +89,12 @@ export function EditorHeader({
   onShare,
   onExport,
   onShortcuts,
+  onHistory,
+  onRename,
 }: {
   title: string;
+  onHistory?: () => void;
+  onRename?: () => void;
   starred?: boolean;
   onToggleStar?: () => void;
   saveState?: HeaderSaveState;
@@ -134,6 +134,7 @@ export function EditorHeader({
     disabled?: boolean;
     dividerBefore?: boolean;
   }[] = [
+    { label: "Expand with AI", run: () => onOpenPanel?.("ai") },
     { label: "Marker", run: () => onOpenPanel?.("markers") },
     { label: "Style", run: () => onOpenPanel?.("style") },
     { label: "Note", run: () => onOpenPanel?.("note") },
@@ -185,9 +186,14 @@ export function EditorHeader({
         </Link>
 
         <div className="ml-1 flex min-w-0 items-center">
-          <span className="truncate text-[13px] font-medium text-chrome-text">
-            {title}
-          </span>
+          <button
+            type="button"
+            aria-label="Rename map"
+            onClick={onRename}
+            className="truncate text-[13px] font-medium text-chrome-text"
+          >
+            {title || "Untitled"}
+          </button>
           <IconButton
             label={isStarred ? "Unstar map" : "Star map"}
             aria-pressed={isStarred}
@@ -209,7 +215,7 @@ export function EditorHeader({
                     : "text-chrome-muted",
               )}
             >
-              {saveState === "saving"
+              {saveState === "saving" || saveState === "retrying"
                 ? "Saving…"
                 : saveState === "saved"
                   ? "Saved"
@@ -279,6 +285,10 @@ export function EditorHeader({
       </div>
 
       <div className="flex items-center justify-end gap-0.5">
+        <Button size="sm" onClick={() => onOpenPanel?.("ai")} aria-pressed={activePanel === "ai"}>AI</Button>
+        <Button size="sm" onClick={onHistory}>
+          History
+        </Button>
         <div ref={toolsRef} className="relative xl:hidden">
           <IconButton
             label="Tools"

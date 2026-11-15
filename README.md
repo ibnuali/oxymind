@@ -13,7 +13,7 @@ single URL to share.
 
 ## Status
 
-Phase 7 implemented locally — JSON/Markdown import and shared document validation. Browser mobile/keyboard smoke and a live legacy audit remain release prerequisites.
+Phases 7–10 implemented locally: import/validation, draft recovery/history, workspace organization, and opt-in AI proposals (off by default). Browser mobile/keyboard checks and production migration/audit remain release prerequisites.
 
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
@@ -26,19 +26,34 @@ Phase 7 implemented locally — JSON/Markdown import and shared document validat
 - [x] Security headers, image signature checks, document size caps, maintenance cron
 
 Registering creates the account and a Welcome map in one step. Open any map from
-the workspace to edit it; changes autosave after 800 ms. Only changes acknowledged by the server survive reloads.
+the workspace to edit it; changes autosave after 800 ms. Server saves survive reloads; locally acknowledged drafts can also be offered for recovery in the same browser.
 
 ## Phases 7–10
 
-Phase 7 is implemented on this branch. Phases 8–10 remain planned and are not implemented.
+Phases 7–10 are implemented on this branch and verified with local harnesses. AI is off by default; live AI release is pending. Browser and live/production checks are separate pending gates.
 
 - **Phase 7:** JSON/Markdown import and shared document validation (implemented).
-- **Phase 8:** Local draft recovery and server version checkpoints.
-- **Phase 9:** Workspace folders, tags, pagination, and bulk actions.
+- **Phase 8:** Local draft recovery and server version checkpoints (implemented).
+- **Phase 9:** Workspace folders, tags, pagination, and bulk actions (implemented).
 - **Phase 10:** AI map generation and branch expansion with preview and undo.
 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
 for dependencies, API/data changes, test cases, and release criteria.
+
+## AI proposals (off by default)
+
+Open **Oxymind AI** in the workspace to enter a prompt, Generate, review the plain-text preview, then choose **Create map → Confirm create**. Creation uses the import pipeline with new identities. In the editor choose **AI**, select one topic, review the text context, Generate, then **Apply** to append children. Existing children and unrelated branches remain. One Undo restores the document before Apply; normal autosave, local draft recovery and server checkpoints still apply. Preview and inference never write a map. Switching map/sheet or changing the selected subtree discards the proposal; generate again for the new target.
+
+Only the prompt is sent for generation. Expansion sends only the prompt and selected subtree text/children, not IDs, notes, links, images or other workspace data. Context is untrusted input, never system instructions. There are no model tools or automatic application of output. Do not include information you do not want to send to Workers AI.
+
+- Prompt: 1–4,000 characters; expand context: 20,000 compact UTF-8 bytes. AI output: at most 100 new topics, 8 levels, text 1–500 characters, title 1–200. Final documents retain all phase7 limits and schemaVersion 1.
+- 20 attempts per user and 200 globally per UTC day; one active request per user, 60-second lease. Reservation is atomic in D1. Failure, timeout and cancellation can consume an attempt; quota limits requests, not monetary cost.
+- 30-second deadline, no automatic inference retries or fallback providers. Cancel stops waiting and ignores late output; it cannot guarantee upstream cancellation or prevent provider billing. Disabled/missing provider, errors and quota exhaustion leave the editor usable. No prompt/context/raw-output logging is added.
+- Forward migration `0004_ai_usage.sql` adds daily counters and leases; cron clears counters older than 30 UTC days and expired leases. Back up and verify production data migrations before deployment; application rollback keeps additive tables.
+
+`AI_ENABLED=false` is the default. Infrastructure only attaches `Cloudflare.Workers.AI()` when **all** of `ALCHEMY_STAGE=ai_evaluation`, `AI_ENABLED=true`, and `AI_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast` are explicitly set. Ordinary local and production stages remain off. Setting `AI_ENABLED=false` and applying configuration disables inference; no deployment was performed here. This allowlisted model is a capability candidate checked against the installed SDK and official docs, **not a production model approval**. The current infrastructure deliberately requires a later reviewed change to enable production.
+
+Run `bun run smoke:ai` without account credentials: it uses a fake provider, real disposable Miniflare D1/R2, mounted React handlers, and the actual import/editor persistence paths. Browser/mobile/keyboard visual testing is separate. **PENDING LIVE RELEASE:** approved model/account/cost configuration, ten Indonesian and ten English quality prompts with date/model/latency/valid-output rate/relevance review, real timeout/quota/privacy and recovery checks. No live inference, paid service activation, browser smoke or production readiness is claimed. See the [Phase10 report](docs/superpowers/reports/2026-11-15-phase-10-implementation.md).
 
 ## Importing maps
 
@@ -194,6 +209,8 @@ bun install
 | `bun run typecheck` | Type-checks web, Worker, and infrastructure code separately |
 | `bun run test` | Runs unit and local Miniflare D1/R2 integration tests |
 | `bun run test:phase7` | Runs Phase 7 validator, parser, flow, CLI and D1/R2 regression gates |
+| `bun run smoke:workspace` | Runs 205-map pagination, combined filters, bulk50, owner/migration/race and URL/controller/cache scenarios on local D1/R2 |
+| `bun run smoke:recovery` | Runs local draft, reconnect, checkpoint/CAS and recovery regressions |
 | `bun run smoke:import` | Runs local JSON/Markdown import→edit→save→export smoke scenarios |
 | `bun run audit:documents --help` | Describes local owner-scoped legacy audit and explicit CAS repair |
 
@@ -321,3 +338,85 @@ dist/client              Vite build output, uploaded as Worker assets
 - Image objects are keyed under `maps/{mapId}/` and recorded in the
   `attachments` table. Purging a map removes its objects immediately; the daily
   maintenance job removes orphaned ones.
+
+### Local recovery and version history
+
+Edits are written to IndexedDB after a 250 ms local debounce, separately from the
+800 ms server autosave (5 second maximum wait). The editor reports local and server
+status separately. Only a successful local transaction means the draft is committed;
+closing the browser before that acknowledgement can lose recent edits. Storage can
+be blocked, full, or cleared by the browser. Download JSON when storage or saving
+fails. This is not offline cold start support, a PWA, or an offline image cache.
+
+On reopening a map online, drafts from this browser and account are offered for
+recovery, JSON download, deletion, or creation as a new map. Each editor session has
+its own key, so tabs cannot overwrite one another's local draft. Old-base drafts use
+CAS and can conflict; they never silently overwrite a newer server revision. The
+conflict dialog offers download/copy before loading latest or explicitly overwriting.
+Creating a new map uses the import pipeline and removes image references with an
+explicit warning. A failed or timed-out copy can already exist: check the workspace
+before trying again.
+
+Network/5xx failures retry after 1/2/4/8/16/30 seconds (then at 30 seconds). An online
+event accelerates a retry; it does not prove connectivity. Validation errors and
+400/401/403/404/409/413 responses stop retries. Session expiry retains local drafts
+for the same account; another account cannot see them in the UI. Explicit logout
+confirms discarding drafts across tabs (including pending writes), stops writers, and clears that account's
+local drafts. Other open tabs are notified; an IndexedDB account fence also rejects
+late writes until an explicit login by that account.
+
+History contains server checkpoints, not every edit: the state before the first
+write, then at most once every five minutes. Restore always checkpoints the previous
+active state, increments the active version, and preserves star/share/folder/tag metadata.
+History retains at most 20 checkpoints for 30 days. The read-only preview does not
+change the editor; restoring asks how to preserve dirty edits and clears undo/redo.
+Images referenced only by checkpoints remain attached until the map is purged.
+History is not a full backup. Apply `0002_map_versions.sql` after `0001_init.sql`
+before running this version (including the asset repair CLI); migrations are forward-only.
+
+Run `bun run smoke:recovery` for the runnable local recovery/controller/D1/R2 smoke
+harness, including two-tab conflict, online reload, reconnect, expired session,
+image restore, local quota, late acknowledgement and logout isolation scenarios.
+This harness does not drive a browser or test live/production services.
+
+### Workspace organization
+
+Use **Manage folders and tags** in the sidebar or workspace to create, rename, or
+explicitly confirm deletion. Names use Unicode NFKC then trimming, 1–60 Unicode
+code points; uniqueness uses JavaScript lowercase per account. Folder deletion
+leaves maps unfiled; tag deletion removes labels. Maps, documents and version
+numbers are preserved. Duplicate inherits the source folder/tags; import and
+recovery copies start unfiled with no tags. These labels are separate from topic
+markers and from the schemaVersion 1 document.
+
+Filter by one folder (or Unfiled) and any combination of up to ten tags (all must
+match), alongside Recents/All/Starred/Shared/Trash and title search. Search treats
+`%`, `_`, and backslash literally and keeps SQLite's ASCII case-insensitive
+matching. Folder/tag, search and sort choices are stored in the workspace URL.
+Search and sort, organization filters/actions, selection and Load more are
+available in the mobile layout; real browser/mobile/keyboard verification remains
+pending.
+
+Lists load 50 maps per page by default, at most 100 through the API. **Load more**
+appends pages and deduplicates IDs; the count reports maps loaded, not a database
+total. Sorting uses a stable ID tie-breaker. Concurrent edits follow current data,
+so pagination is not a snapshot: a changed map can move between pages. Mutations
+invalidate lists/details. Cursors are versioned, bound to account/query/limit and
+rejected with 400 when malformed or used with different filters. List responses
+contain metadata and tags, never document JSON.
+
+Select individual maps or **Select loaded (up to 50)**, then move, add/remove tags,
+star/unstar, trash or restore. A map has at most ten distinct tags and one optional
+folder. Bulk requests accept 1–50 unique map IDs, check every owner/reference and
+lifecycle in one guarded D1 transaction, and reject the whole batch on any invalid
+target or tag-limit conflict. Failed requests preserve the displayed maps and
+selection. Changing search/filter/sort clears selection and starts the matching
+pagination query. Restore applies only to trash; other bulk actions apply only to
+active maps. Bulk purge is unavailable. Late autosave cannot write to a trashed
+map, and metadata actions do not advance the document version.
+
+Apply `0003_workspace_organization.sql` after migrations 0001 and 0002. Empty DB
+and populated phase8 upgrades are exercised locally, preserving documents,
+attachments and checkpoints. Back up and verify a production copy before any live
+migration; application rollback must retain the additive schema. No live migration
+or browser audit is implied by the local smoke results.

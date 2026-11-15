@@ -3,6 +3,8 @@ import type { Doc } from "../../shared/doc";
 export interface MapRow {
   id: string;
   owner_id: string;
+  folder_id?: string | null;
+  tags?: import("../../shared/workspace").Tag[];
   title: string;
   doc: string;
   layout: string;
@@ -16,17 +18,7 @@ export interface MapRow {
   last_opened_at: number | null;
 }
 
-export interface ApiMapSummary {
-  id: string;
-  title: string;
-  starred: boolean;
-  trashedAt: number | null;
-  version: number;
-  createdAt: number;
-  updatedAt: number;
-  lastOpenedAt: number | null;
-  thumbnailUrl: string | null;
-}
+export type ApiMapSummary = import("../../shared/workspace").MapSummary;
 
 export interface ApiMap extends ApiMapSummary {
   doc: Doc;
@@ -66,6 +58,8 @@ export function insertMapStatement(
 export function toApiMapSummary(row: MapRow): ApiMapSummary {
   return {
     id: row.id,
+    folderId: row.folder_id ?? null,
+    tags: row.tags ?? [],
     title: row.title,
     starred: row.starred === 1,
     trashedAt: row.trashed_at,
