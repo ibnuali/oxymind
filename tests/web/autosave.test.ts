@@ -200,3 +200,27 @@ it("new edits respect transient backoff and retry delays cap at thirty seconds",
   }
   await s.c.dispose();
 });
+
+it("explicit retry after local validation failure saves corrected doc and permits base reset", async () => {
+  const s = setup();
+  const invalid = richDoc();
+  invalid.sheets[0]!.root.children.push(structuredClone(invalid.sheets[0]!.root));
+  try {
+    s.c.changed(invalid);
+    await s.c.flush();
+    expect(s.states.at(-1).remote).toBe("error");
+    expect(s.save).not.toHaveBeenCalled();
+    const corrected = richDoc();
+    s.c.changed(corrected);
+    // The UI's Retry save uses overwrite with the current known base.
+    await s.c.overwrite(corrected, 1);
+    expect(s.save).toHaveBeenCalledExactlyOnceWith(corrected, 1);
+    expect(s.states.at(-1).remote).toBe("saved");
+    expect(s.c.isDirty()).toBe(false);
+    s.c.pause();
+    await s.c.settle();
+    expect(() => s.c.resetBase(corrected, 2)).not.toThrow();
+  } finally {
+    await s.c.dispose();
+  }
+});

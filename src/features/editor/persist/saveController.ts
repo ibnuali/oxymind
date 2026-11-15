@@ -100,7 +100,8 @@ export function createSaveController(d: {
       base = status.version;
     first = undefined;
     retryAt = undefined;
-    flight = (async () => {
+    // Assign the flight before validation can throw and cleanup can run.
+    flight = Promise.resolve().then(async () => {
       status.remote = "saving";
       emit();
       try {
@@ -141,7 +142,7 @@ export function createSaveController(d: {
         flight = undefined;
         if (status.remote === "idle") schedule();
       }
-    })();
+    });
     return flight;
   }
   const c: SaveController = {
