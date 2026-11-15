@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { getTheme } from "@shared/themes";
@@ -8,15 +8,12 @@ import { api, ApiError, type SharedMap } from "@/lib/api";
 import { MindMapCanvas } from "../editor/canvas/MindMapCanvas";
 import { EditorStoreProvider } from "../editor/EditorStoreProvider";
 import { createEditorStore } from "../editor/store";
-import { cn } from "@/lib/utils";
+import { BottomBar } from "../editor/bottom/BottomBar";
+import type { MindMapHandle } from "../editor/canvas/MindMapCanvas";
 
-function SharedViewer({
-  map,
-  token,
-}: {
-  map: SharedMap;
-  token: string;
-}) {
+function SharedViewer({ map, token }: { map: SharedMap; token: string }) {
+  const canvas = useRef<MindMapHandle>(null);
+  const [zoom, setZoom] = useState(0.75);
   const [store] = useState(() => createEditorStore(map.doc));
   const [activeSheetId, setActiveSheetId] = useState(
     () => map.doc.sheets[0]?.id ?? "",
@@ -24,14 +21,11 @@ function SharedViewer({
   const sheet =
     map.doc.sheets.find((candidate) => candidate.id === activeSheetId) ??
     map.doc.sheets[0]!;
-  const theme = useMemo(
-    () => getTheme(map.doc.themeId),
-    [map.doc.themeId],
-  );
+  const theme = useMemo(() => getTheme(map.doc.themeId), [map.doc.themeId]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-chrome-border bg-white px-4 text-chrome-text">
+      <header className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-chrome-border bg-white px-4 text-chrome-text">
         <div className="flex min-w-0 items-center gap-2">
           <BrandMark className="size-5 shrink-0 text-brand" />
           <span className="truncate text-[13px] font-semibold">
@@ -49,7 +43,7 @@ function SharedViewer({
             to="/"
             className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-strong"
           >
-            Open in Oxymind
+            Open workspace
           </Link>
         </div>
       </header>
@@ -57,6 +51,8 @@ function SharedViewer({
       <div className="relative min-h-0 flex-1">
         <EditorStoreProvider store={store}>
           <MindMapCanvas
+            ref={canvas}
+            onZoomChange={setZoom}
             sheet={sheet}
             theme={theme}
             readOnly
@@ -65,28 +61,18 @@ function SharedViewer({
         </EditorStoreProvider>
       </div>
 
-      {map.doc.sheets.length > 1 ? (
-        <footer className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto border-t border-chrome-border bg-[#fafafa] px-2.5">
-          {map.doc.sheets.map((candidate) => (
-            <button
-              key={candidate.id}
-              type="button"
-              onClick={() => setActiveSheetId(candidate.id)}
-              className={cn(
-                "flex h-7 shrink-0 items-center gap-1.5 rounded-t-md px-3 text-[12px] font-medium",
-                candidate.id === sheet.id
-                  ? "bg-white text-chrome-text ring-1 ring-chrome-border"
-                  : "text-chrome-muted hover:bg-white/70",
-              )}
-            >
-              <BrandMark className="size-3.5 text-brand" />
-              <span className="max-w-[180px] truncate">
-                {candidate.title}
-              </span>
-            </button>
-          ))}
-        </footer>
-      ) : null}
+      <BottomBar
+        readOnly
+        sheets={map.doc.sheets}
+        activeSheetId={sheet.id}
+        zoom={zoom}
+        outlinerOpen={false}
+        onSelectSheet={setActiveSheetId}
+        onAddSheet={() => {}}
+        onToggleOutliner={() => {}}
+        onZoomChange={(z) => canvas.current?.setZoom(z)}
+        onFit={() => canvas.current?.fit()}
+      />
     </div>
   );
 }
@@ -115,7 +101,9 @@ export default function SharePage() {
           <BrandMark className="size-7" />
         </span>
         <h1 className="text-lg font-semibold text-dash-text">
-          {unavailable ? "This link is no longer available" : "Could not open this map"}
+          {unavailable
+            ? "This link is no longer available"
+            : "Could not open this map"}
         </h1>
         <p className="max-w-sm text-[13px] text-dash-muted">
           {unavailable

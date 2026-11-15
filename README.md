@@ -420,3 +420,24 @@ and populated phase8 upgrades are exercised locally, preserving documents,
 attachments and checkpoints. Back up and verify a production copy before any live
 migration; application rollback must retain the additive schema. No live migration
 or browser audit is implied by the local smoke results.
+
+### Fase 11 — penggunaan mobile
+
+Implementasi lokal menyediakan navigasi/filter workspace adaptif, menu editor,
+Undo/Redo dan toolbar topic, panel modal/docked, pan/pinch tanpa drag topic sentuh,
+Move dan multi-selection eksplisit, serta editor teks Save/Cancel di luar transform.
+Editor teks modal dipilih saat sesi mulai pada lebar <1024 px atau coarse pointer;
+rotasi/resize tidak mengganti surface. Teks baru masuk autosave setelah Save.
+Schema-v1, API, debounce autosave/recovery dan AI off tetap dipertahankan.
+
+- [Desain fase 11](docs/superpowers/specs/2026-11-16-phase-11-mobile-usability-design.md)
+- [Rencana enam task](docs/superpowers/plans/2026-11-16-phase-11-mobile-usability.md)
+- [Laporan validasi dan gate PENDING](docs/superpowers/reports/2026-11-16-phase-11-mobile-validation.md)
+
+Jalankan `bun run test:phase11` untuk sembilan file regresi mobile, lalu seluruh
+suite/typecheck/build dan smoke import/recovery/workspace/AI. Bukti Chromium lokal
+memakai fixture dan emulasi viewport; gate Safari iOS/Chrome Android nyata,
+keyboard/IME native, pinch dan performa perangkat masih **PENDING**. Fase ini belum
+release-ready. Review independen selesai dan tiga temuan Important telah diperbaiki;
+fokus awal textarea masih menjadi tindak lanjut minor. Tidak ada deployment atau
+aktivasi live AI dalam pekerjaan ini.
