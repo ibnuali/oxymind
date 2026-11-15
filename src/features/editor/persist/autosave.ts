@@ -2,6 +2,7 @@ import { validateDoc } from "@shared/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import type { EditorStoreApi } from "../store";
+import { buildAutosavePayload } from "./autosavePayload";
 
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
@@ -77,7 +78,7 @@ export function useAutosave({
       try {
         const result = await api.maps.update(
           mapId,
-          { doc, title: doc.title, baseVersion: versionRef.current },
+          buildAutosavePayload(doc, versionRef.current),
           init,
         );
 

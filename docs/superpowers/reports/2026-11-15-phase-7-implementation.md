@@ -2,7 +2,7 @@
 
 Base: `c9d522a7ed89b2a71baa2eec2573cde2a1aa84fc`. Branch: `feature/phase-7-import-validation`.
 
-Scope: tasks 7.1–7.4; schema v1 retained. No deployment, push, merge, or phases 8–10. Final independent review belongs to orchestrator.
+Scope: tasks 7.1–7.4; schema v1 retained. No deployment, push, merge, or phases 8–10. Independent review disposition and the focused autosave correction are recorded below; orchestrator verifies the fix.
 
 ## Baseline audit
 
@@ -70,17 +70,31 @@ README describes supported grammar, exact limits, image behavior, retry ambiguit
 | Existing functionality | Full suite includes editor actions/undo/annotations, exports/layout/tree/templates/geometry, image signatures, auth/Turnstile and health regressions |
 | Out-of-scope work | No SQL schema migration/initial schema edit, no phases 8–10, no deployment/push/merge, no preview tools or review agents |
 
+## Independent final review and Important correction
+
+The orchestrator supplied a read-only Astra high review of the full range `c9d522a7ed89b2a71baa2eec2573cde2a1aa84fc..824ed505f1712b9e5c3755915c2b4427f5048d72`: no Critical findings, one Important finding, and one Minor finding. The reviewer independently passed **137/137 tests**, typecheck and diff checks, and found no additional asset defects. This implementation pass started no delegation or new review; the orchestrator will verify the fix.
+
+**Important — fixed:** shared validation correctly permits empty document titles, but production autosave sent `{doc, title: doc.title, baseVersion}`. The separate PATCH rename field requires a nonempty trimmed title, so importing an empty title succeeded with 201 while editing/saving failed with 400 `VALIDATION_ERROR`. The previous smoke used a hand-written doc-only PATCH and missed the production payload mismatch.
+
+Autosave now uses `buildAutosavePayload` from `src/features/editor/persist/autosavePayload.ts`, returning `{doc, baseVersion}`. The production hook and import smoke both call this helper. Existing server behavior derives metadata from `doc.title` (up to 200 characters) without requiring the separate rename field; no validator or empty-label/title contract was tightened.
+
+**RED → GREEN evidence:** first extracted the existing payload unchanged into a shared builder and added four real Miniflare D1/R2 import → edit → autosave-payload PATCH → reload regressions. `bun run smoke:import` failed as expected: empty and whitespace-only titles returned 400 `VALIDATION_ERROR`; a padded nonempty title incorrectly lost whitespace in metadata (three failures, three passes). Removing the redundant title made all six smoke scenarios pass. The tests verify save acknowledgment/version, complete reloaded document, and workspace-list metadata for empty, whitespace-only, renamed normal and padded titles; empty sheet title/root label also survive. The existing multi-sheet smoke now uses the same production payload builder.
+
+An intermediate typecheck exposed browser globals pulled into the server test compilation by importing the hook module. The pure builder was moved to its own browser-independent module and test response types use the server contract. All five requested gates were rerun after that change and passed, as recorded below.
+
+**Minor — deferred by orchestrator:** preview validates documents with original IDs; server UUID remapping can increase compact size beyond 900,000 bytes, yielding 413 after an accepted preview. Server revalidation safely enforces the final bound, with no silent truncation. This is a predictable edge-case UX limitation; no implementation change was made for this Minor.
+
 ## Reproducible final verification
 
 Executed locally on 2026-11-16 (Asia/Jakarta), after the final implementation changes:
 
 | Command | Result |
 | --- | --- |
-| `bun run test` | **137/137 tests, 21/21 files PASS**, exit 0 |
+| `bun run test` | **141/141 tests, 21/21 files PASS**, exit 0 |
 | `bun run typecheck` | web, server (including audit CLI/tests), infrastructure **PASS**, exit 0 |
 | `bun run build` | **PASS**, exit 0; Vite reports a non-fatal chunk-size warning (main chunk about 555 kB) |
-| `bun run test:phase7` | **52/52 tests, 8/8 files PASS**, exit 0 |
-| `bun run smoke:import` | **2/2 scenarios, 1/1 file PASS**, exit 0 |
+| `bun run test:phase7` | **56/56 tests, 8/8 files PASS**, exit 0 |
+| `bun run smoke:import` | **6/6 scenarios, 1/1 file PASS**, exit 0 |
 | `bun run audit:documents --help` | **PASS**, usage printed, exit 0 |
 | `git diff --check` | **PASS**, no whitespace errors |
 
@@ -90,7 +104,6 @@ Miniflare tests execute application handlers in Node using actual local workerd 
 
 - **Pending:** browser mobile layout, keyboard/focus smoke. Existing Modal behavior is reused, but no browser interaction is claimed; user explicitly prohibited `preview_*`.
 - **Pending before production enforcement:** live dataset backup, legacy audit/repair and follow-up audit. Fixture audits/repairs ran locally; no production audit, deployment or credentials were used.
-- **Pending:** orchestrator's independent final review. No review agent or author final review was started, as instructed.
 - Local workerd date differs from production settings, as described above; local tests do not prove production compatibility-date behavior.
 - A timed-out import may already exist. No automatic create retry or cross-request idempotency promise is made.
 - Binary copying buffers one object at a time; unusually large legacy binaries can require more memory. R2 compensation is best-effort, with idempotent cleanup and orphan grace/cron as fallback.
