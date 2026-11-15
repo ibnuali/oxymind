@@ -16,7 +16,7 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     target.closest(
-      "input, textarea, select, button, a, [contenteditable='true'], [role='button']",
+      "input, textarea, select, button, a, summary, [contenteditable='true'], [role='button']",
     ) !== null
   );
 }

@@ -236,6 +236,8 @@ export default function WorkspacePage() {
     purgeMap.isPending ||
     mapsQuery.isFetching ||
     debouncedSearch !== search.trim();
+  const paginationBusy =
+    selectionBusy || createMap.isPending || duplicateMap.isPending;
   const removeSelected = (ids: string[]) => {
     for (const id of ids) selection.selected.delete(id);
     refreshSelection();
@@ -761,8 +763,11 @@ export default function WorkspacePage() {
                   <div className="mt-5 flex flex-col items-center gap-2">
                     <Button
                       variant="outline"
-                      disabled={mapsQuery.isFetchingNextPage || bulk.isPending}
-                      onClick={() => void mapsQuery.fetchNextPage()}
+                      disabled={paginationBusy}
+                      onClick={() => {
+                        if (!paginationBusy && mapsQuery.hasNextPage)
+                          void mapsQuery.fetchNextPage({ cancelRefetch: false });
+                      }}
                     >
                       {mapsQuery.isFetchingNextPage ? "Loading…" : "Load more"}
                     </Button>

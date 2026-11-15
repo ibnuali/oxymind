@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, type ReactNode } from "react";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -353,4 +354,66 @@ describe("mounted workspace selection", () => {
         .checked,
     ).toBe(true);
   });
+});
+
+
+it("blocks Load more during trash and its refresh, then paginates the refreshed list", async () => {
+  const mutation = deferred<Response>(),
+    refresh = deferred<Response>();
+  let changed = false,
+    refreshStarted = false,
+    pageRequests = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.startsWith("/api/maps?")) {
+      if (new URL(url, "http://localhost").searchParams.has("cursor")) {
+        pageRequests++;
+        return json({ maps: [map("C")], nextCursor: null });
+      }
+      if (changed) {
+        refreshStarted = true;
+        return refresh.promise;
+      }
+      return json({ maps: [map("A"), map("B")], nextCursor: "next" });
+    }
+    if (url === "/api/maps/A") {
+      changed = true;
+      return mutation.promise;
+    }
+    if (url === "/api/folders") return json({ folders: [] });
+    if (url === "/api/tags") return json({ tags: [] });
+    if (url === "/api/auth/me") return json({ user: null });
+    throw Error(url);
+  });
+  mount();
+  await userEvent.click(
+    await screen.findByRole("checkbox", { name: "Select A" }),
+  );
+  await userEvent.click(screen.getByRole("checkbox", { name: "Select B" }));
+  await menu("Move to trash");
+  const more = screen.getByRole("button", {
+    name: "Load more",
+  }) as HTMLButtonElement;
+  expect(more.disabled).toBe(true);
+  await userEvent.click(more);
+  expect(pageRequests).toBe(0);
+  await act(async () => mutation.resolve(new Response(null, { status: 204 })));
+  await waitFor(() => expect(refreshStarted).toBe(true));
+  expect(more.disabled).toBe(true);
+  await userEvent.click(more);
+  expect(pageRequests).toBe(0);
+  await act(async () =>
+    refresh.resolve(json({ maps: [map("B")], nextCursor: "fresh" })),
+  );
+  await waitFor(() =>
+    expect(screen.queryByRole("checkbox", { name: "Select A" })).toBeNull(),
+  );
+  expect(
+    (screen.getByRole("checkbox", { name: "Select B" }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  await waitFor(() => expect(more.disabled).toBe(false));
+  await userEvent.click(more);
+  await screen.findByRole("checkbox", { name: "Select C" });
+  expect(pageRequests).toBe(1);
+  expect(screen.queryByRole("checkbox", { name: "Select A" })).toBeNull();
 });
