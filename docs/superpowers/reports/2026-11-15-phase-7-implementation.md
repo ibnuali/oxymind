@@ -22,3 +22,9 @@ Shared strict field/graph validator, iterative cycle/count/depth guards, UTF-8 c
 ## Pending release evidence
 
 Browser mobile/keyboard smoke and live production audit/repair are pending; no production access or preview tools used.
+
+Task 7.1 full regression gate: 99 tests / 15 files pass; typecheck exit 0.
+
+## Task 7.2
+
+JSON/Markdown pure parser, typed issues with line numbers, skipped syntax warnings, image removal warnings, immutable per-sheet remapping of every annotation. JSON round-trip fixture compares all non-image payload after restoring identities. CRLF, mixed nested bullets, heading jumps, Unicode filename fallback, empty/malformed input, compact-byte and post-conversion topic limits covered. RED missing parser; GREEN 20 tests / 2 files (parser + validator), typecheck exit 0.
