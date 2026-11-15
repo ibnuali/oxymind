@@ -2,20 +2,26 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { useAuthConfig, useMe, useRegister } from "@/lib/queries";
+import { useMe, useRegister } from "@/lib/queries";
 import { AuthShell } from "./AuthShell";
 import { Field } from "./Field";
 import { TurnstileWidget } from "./TurnstileWidget";
+import { useTurnstile } from "./useTurnstile";
 
 export default function RegisterPage() {
   const { data: me } = useMe();
   const {
-    data: config,
-    isSuccess: configReady,
-    isError: configError,
-    isFetching: configFetching,
-    refetch: refetchConfig,
-  } = useAuthConfig();
+    siteKey,
+    required: captchaRequired,
+    token: captchaToken,
+    setToken: setCaptchaToken,
+    resetKey: captchaKey,
+    reset: resetCaptcha,
+    configReady,
+    configError,
+    configFetching,
+    refetchConfig,
+  } = useTurnstile();
   const register = useRegister();
   const navigate = useNavigate();
 
@@ -23,13 +29,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaKey, setCaptchaKey] = useState(0);
 
   if (me) return <Navigate to="/" replace />;
-
-  const siteKey = config?.turnstileSiteKey ?? null;
-  const captchaRequired = siteKey !== null;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -57,8 +58,7 @@ export default function RegisterPage() {
               ? mutationError.message
               : "Unable to create your account. Try again.",
           );
-          setCaptchaToken(null);
-          setCaptchaKey((key) => key + 1);
+          resetCaptcha();
         },
       },
     );
@@ -117,7 +117,10 @@ export default function RegisterPage() {
         />
 
         {configError ? (
-          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
+          <div
+            role="alert"
+            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-300"
+          >
             <p>Unable to load registration settings. Please try again.</p>
             <Button
               type="button"

@@ -127,6 +127,8 @@ auth.post("/register", async (context) => {
 
 auth.post("/login", async (context) => {
   const data = await parseBody(context, loginSchema);
+  await verifyTurnstile(context, data.turnstileToken);
+
   const email = data.email.trim().toLowerCase();
   const identifier = await sha256Base64Url(
     `${email}|${clientIp(context)}`,

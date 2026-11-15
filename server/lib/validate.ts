@@ -11,6 +11,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().max(254).email(),
   password: z.string().min(1).max(128),
+  turnstileToken: z.string().trim().max(4096).optional(),
 });
 
 export const createMapSchema = z.object({

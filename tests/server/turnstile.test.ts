@@ -84,3 +84,55 @@ describe("POST /api/auth/register captcha", () => {
     });
   });
 });
+
+describe("POST /api/auth/login captcha", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const credentials = {
+    email: "ada@example.com",
+    password: "password123",
+  };
+
+  it("requires a token when Turnstile is configured", async () => {
+    const response = await app.request(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(credentials),
+      },
+      captchaEnv,
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "CAPTCHA_REQUIRED" },
+    });
+  });
+
+  it("rejects a token that siteverify declines", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] }),
+      ),
+    );
+
+    const response = await app.request(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...credentials, turnstileToken: "used-token" }),
+      },
+      captchaEnv,
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "CAPTCHA_FAILED" },
+    });
+  });
+});
