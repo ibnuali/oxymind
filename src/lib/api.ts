@@ -21,6 +21,14 @@ export interface MapSummary {
 
 export interface MapDetail extends MapSummary {
   doc: Doc;
+  shareToken: string | null;
+}
+
+export interface SharedMap {
+  id: string;
+  title: string;
+  updatedAt: number;
+  doc: Doc;
 }
 
 export type MapFilter = "recent" | "all" | "starred" | "shared" | "trash";
@@ -176,6 +184,30 @@ export const api = {
         body: form,
       });
     },
+    uploadThumbnail: (id: string, png: Blob) =>
+      request<{ key: string }>(
+        `/api/maps/${encodeURIComponent(id)}/thumbnail`,
+        {
+          method: "POST",
+          body: png,
+          headers: { "content-type": "image/png" },
+        },
+      ),
+    share: (id: string) =>
+      request<{ token: string; url: string }>(
+        `/api/maps/${encodeURIComponent(id)}/share`,
+        { method: "POST" },
+      ),
+    unshare: (id: string) =>
+      request<void>(`/api/maps/${encodeURIComponent(id)}/share`, {
+        method: "DELETE",
+      }),
+  },
+  share: {
+    get: (token: string) =>
+      request<{ map: SharedMap }>(
+        `/api/share/${encodeURIComponent(token)}`,
+      ),
   },
 };
 

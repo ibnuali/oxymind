@@ -3,6 +3,7 @@ import type { Doc } from "../../shared/doc";
 import { createDocFromTemplate, type TemplateId } from "../../shared/templates";
 import type { AppContext } from "../env";
 import { all, first } from "../lib/db";
+import { randomToken } from "../lib/crypto";
 import { ApiError, parseBody } from "../lib/http";
 import { newId } from "../lib/ids";
 import {
@@ -50,6 +51,7 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
 };
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 
 maps.use("*", requireUser);
 
@@ -115,6 +117,134 @@ maps.post("/", async (context) => {
   }
 
   return context.json({ map: toApiMap(row) }, 201);
+});
+
+maps.get("/:id/thumbnail", async (context) => {
+  const user = context.get("user");
+  const id = context.req.param("id");
+
+  const row = await first<{ thumbnail_key: string | null }>(
+    context.env.DB,
+    "SELECT thumbnail_key FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NULL",
+    id,
+    user.id,
+  );
+
+  if (!row?.thumbnail_key) {
+    throw new ApiError(404, "THUMBNAIL_NOT_FOUND", "Thumbnail not found");
+  }
+
+  const object = await context.env.BUCKET.get(row.thumbnail_key);
+  if (!object) {
+    throw new ApiError(404, "THUMBNAIL_NOT_FOUND", "Thumbnail not found");
+  }
+
+  return new Response(object.body, {
+    headers: {
+      "content-type": "image/png",
+      "cache-control": "private, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+    },
+  });
+});
+
+maps.post("/:id/thumbnail", async (context) => {
+  const user = context.get("user");
+  const id = context.req.param("id");
+  const contentType = context.req.header("content-type") ?? "";
+
+  if (!contentType.startsWith("image/png")) {
+    throw new ApiError(
+      400,
+      "UNSUPPORTED_THUMBNAIL",
+      "Thumbnail must be a PNG image",
+    );
+  }
+
+  const row = await first<{ id: string }>(
+    context.env.DB,
+    "SELECT id FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NULL",
+    id,
+    user.id,
+  );
+
+  if (!row) {
+    throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+  }
+
+  const body = await context.req.arrayBuffer();
+  if (body.byteLength === 0) {
+    throw new ApiError(400, "EMPTY_THUMBNAIL", "Thumbnail is empty");
+  }
+  if (body.byteLength > MAX_THUMBNAIL_BYTES) {
+    throw new ApiError(
+      413,
+      "THUMBNAIL_TOO_LARGE",
+      "Thumbnails must be 2 MB or smaller",
+    );
+  }
+
+  const key = `thumbs/${id}.png`;
+  await context.env.BUCKET.put(key, body, {
+    httpMetadata: { contentType: "image/png" },
+    customMetadata: { mapId: id },
+  });
+
+  await context.env.DB.prepare(
+    "UPDATE maps SET thumbnail_key = ? WHERE id = ? AND owner_id = ?",
+  )
+    .bind(key, id, user.id)
+    .run();
+
+  return context.json({ key }, 201);
+});
+
+maps.post("/:id/share", async (context) => {
+  const user = context.get("user");
+  const id = context.req.param("id");
+
+  const row = await first<{ share_token: string | null }>(
+    context.env.DB,
+    "SELECT share_token FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NULL",
+    id,
+    user.id,
+  );
+
+  if (!row) {
+    throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+  }
+
+  const token = row.share_token ?? randomToken(18);
+
+  if (!row.share_token) {
+    await context.env.DB.prepare(
+      "UPDATE maps SET share_token = ? WHERE id = ? AND owner_id = ?",
+    )
+      .bind(token, id, user.id)
+      .run();
+  }
+
+  return context.json({
+    token,
+    url: `${new URL(context.req.url).origin}/s/${token}`,
+  });
+});
+
+maps.delete("/:id/share", async (context) => {
+  const user = context.get("user");
+  const id = context.req.param("id");
+
+  const result = await context.env.DB.prepare(
+    "UPDATE maps SET share_token = NULL WHERE id = ? AND owner_id = ?",
+  )
+    .bind(id, user.id)
+    .run();
+
+  if ((result.meta.changes ?? 0) === 0) {
+    throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+  }
+
+  return context.body(null, 204);
 });
 
 maps.get("/:id", async (context) => {

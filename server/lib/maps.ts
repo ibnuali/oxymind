@@ -30,6 +30,7 @@ export interface ApiMapSummary {
 
 export interface ApiMap extends ApiMapSummary {
   doc: Doc;
+  shareToken: string | null;
 }
 
 export interface CreateMapStatementArgs {
@@ -72,7 +73,9 @@ export function toApiMapSummary(row: MapRow): ApiMapSummary {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastOpenedAt: row.last_opened_at,
-    thumbnailUrl: null,
+    thumbnailUrl: row.thumbnail_key
+      ? `/api/maps/${row.id}/thumbnail?v=${row.updated_at}`
+      : null,
   };
 }
 
@@ -80,5 +83,6 @@ export function toApiMap(row: MapRow): ApiMap {
   return {
     ...toApiMapSummary(row),
     doc: JSON.parse(row.doc) as Doc,
+    shareToken: row.share_token,
   };
 }

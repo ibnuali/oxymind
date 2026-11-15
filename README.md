@@ -13,16 +13,16 @@ single URL to share.
 
 ## Status
 
-Phase 4 — rich content, canvas panels, and sheets.
+Phase 5 — structure annotations, exports, sharing, and thumbnails.
 
-- [x] Bun + Vite + React + TypeScript
-- [x] Hono Worker, D1 migrations, R2 bucket, Alchemy stack
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
-- [x] Marker, sticker, and illustration panels with a legend
-- [x] Notes, links, task markers, topic styles, image uploads to R2
-- [x] Theme/layout switcher, collapse-all, multi-sheet documents, outliner
-- [ ] Relationship/summary editing, sharing, exports (next phases)
+- [x] Markers, stickers, notes, links, styles, images, sheets, outliner
+- [x] Relationships, summaries, and boundaries with editable labels
+- [x] Export to PNG, SVG, Markdown, and JSON, plus print
+- [x] Read-only share links with public images and revocation
+- [x] Client-generated thumbnails stored in R2 and shown in the workspace
+- [ ] Polish, performance, accessibility, and maintenance jobs
 
 Registering creates the account and a Welcome map in one step. Open any map from
 the workspace to edit it; changes autosave after 800 ms and survive reloads.
@@ -39,6 +39,20 @@ the workspace to edit it; changes autosave after 800 ms and survive reloads.
   image width, theme, and layout.
 - **Sheets** — multiple sheets per map, each with its own tree and layout.
 - **Outliner** — filterable tree that selects and centers topics on the canvas.
+- **Relationships** — dashed connectors with editable labels; delete from the
+  same dialog.
+- **Summaries** — brace groups over sibling topics with a renameable pill.
+- **Boundaries** — dashed outlines around a topic subtree with a label.
+
+## Export and sharing
+
+- Export the active sheet as **PNG** (2×), **SVG**, **Markdown**, or the full
+  **JSON** document; **Print** opens a clean print view.
+- Share links (`/s/:token`) are read-only, work without an account, and serve
+  topic images through a public token-scoped route.
+- Revoking a share link makes the old URL return “link no longer available”.
+- Thumbnails are generated in the browser after autosave, uploaded to R2, and
+  shown on workspace cards (throttled to at most once every 30 seconds).
 
 ## Accounts and persistence
 

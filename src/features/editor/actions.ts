@@ -577,3 +577,187 @@ export function addSheet(store: EditorStoreApi): string {
   store.getState().setActiveSheet(sheetId);
   return sheetId;
 }
+
+export function addRelationship(
+  store: EditorStoreApi,
+  fromTopicId: string,
+  toTopicId: string,
+): string | undefined {
+  const state = store.getState();
+  const sheet = activeSheet(state.doc, state.activeSheetId);
+  if (!sheet || fromTopicId === toTopicId) return undefined;
+  if (
+    !findTopic(sheet.root, fromTopicId) ||
+    !findTopic(sheet.root, toTopicId)
+  ) {
+    return undefined;
+  }
+
+  const existing = sheet.relationships.find(
+    (relationship) =>
+      relationship.fromTopicId === fromTopicId &&
+      relationship.toTopicId === toTopicId,
+  );
+  if (existing) return existing.id;
+
+  const id = newId("relationship");
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.relationships.push({
+      id,
+      fromTopicId,
+      toTopicId,
+    });
+  });
+  return id;
+}
+
+export function updateRelationshipLabel(
+  store: EditorStoreApi,
+  relationshipId: string,
+  label: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    const relationship = target?.relationships.find(
+      (candidate) => candidate.id === relationshipId,
+    );
+    if (relationship) {
+      relationship.label = label.trim() ? label.trim() : undefined;
+    }
+  });
+}
+
+export function removeRelationship(
+  store: EditorStoreApi,
+  relationshipId: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.relationships = target.relationships.filter(
+      (relationship) => relationship.id !== relationshipId,
+    );
+  });
+}
+
+export function addSummary(
+  store: EditorStoreApi,
+  parentTopicId: string,
+  childIds: string[],
+  text = "Summary",
+): string | undefined {
+  const state = store.getState();
+  const sheet = activeSheet(state.doc, state.activeSheetId);
+  if (!sheet || !findTopic(sheet.root, parentTopicId)) return undefined;
+
+  const validChildren = childIds.filter(
+    (id) => findParent(sheet.root, id)?.id === parentTopicId,
+  );
+  if (validChildren.length === 0) return undefined;
+
+  const existing = sheet.summaries.find(
+    (summary) =>
+      summary.parentTopicId === parentTopicId &&
+      summary.childIds.length === validChildren.length &&
+      summary.childIds.every((id) => validChildren.includes(id)),
+  );
+  if (existing) return existing.id;
+
+  const id = newId("summary");
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.summaries.push({
+      id,
+      parentTopicId,
+      childIds: validChildren,
+      text,
+    });
+  });
+  return id;
+}
+
+export function updateSummaryText(
+  store: EditorStoreApi,
+  summaryId: string,
+  text: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    const summary = target?.summaries.find(
+      (candidate) => candidate.id === summaryId,
+    );
+    if (summary) summary.text = text.trim() || "Summary";
+  });
+}
+
+export function removeSummary(
+  store: EditorStoreApi,
+  summaryId: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.summaries = target.summaries.filter(
+      (summary) => summary.id !== summaryId,
+    );
+  });
+}
+
+export function addBoundary(
+  store: EditorStoreApi,
+  topicId: string,
+  label = "Boundary",
+): string | undefined {
+  const state = store.getState();
+  const sheet = activeSheet(state.doc, state.activeSheetId);
+  if (!sheet || !findTopic(sheet.root, topicId)) return undefined;
+
+  const existing = sheet.boundaries.find(
+    (boundary) => boundary.topicId === topicId,
+  );
+  if (existing) return existing.id;
+
+  const id = newId("boundary");
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.boundaries.push({ id, topicId, label });
+  });
+  return id;
+}
+
+export function updateBoundaryLabel(
+  store: EditorStoreApi,
+  boundaryId: string,
+  label: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    const boundary = target?.boundaries.find(
+      (candidate) => candidate.id === boundaryId,
+    );
+    if (boundary) boundary.label = label.trim() ? label.trim() : undefined;
+  });
+}
+
+export function removeBoundary(
+  store: EditorStoreApi,
+  boundaryId: string,
+): void {
+  const state = store.getState();
+  state.apply((draft) => {
+    const target = draftSheet(draft, state.activeSheetId);
+    if (!target) return;
+    target.boundaries = target.boundaries.filter(
+      (boundary) => boundary.id !== boundaryId,
+    );
+  });
+}
