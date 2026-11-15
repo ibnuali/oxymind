@@ -40,6 +40,15 @@ Phases 7–10 are implemented on this branch and verified with local harnesses. 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
 for dependencies, API/data changes, test cases, and release criteria.
 
+## Phase 11 planning
+
+Phase 11 focuses on responsive layouts and comfortable core editing on phones:
+touch controls, safe canvas gestures, keyboard-aware text editing, and accessible
+workspace/editor dialogs. See the [mobile usability design](docs/superpowers/specs/2026-11-16-phase-11-mobile-usability-design.md)
+and [six-task implementation plan](docs/superpowers/plans/2026-11-16-phase-11-mobile-usability.md).
+This phase is planned, not implemented; browser and real-device validation are
+required before completion.
+
 ## AI proposals (off by default)
 
 Open **Oxymind AI** in the workspace to enter a prompt, Generate, review the plain-text preview, then choose **Create map → Confirm create**. Creation uses the import pipeline with new identities. In the editor choose **AI**, select one topic, review the text context, Generate, then **Apply** to append children. Existing children and unrelated branches remain. One Undo restores the document before Apply; normal autosave, local draft recovery and server checkpoints still apply. Preview and inference never write a map. Switching map/sheet or changing the selected subtree discards the proposal; generate again for the new target.
