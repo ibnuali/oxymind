@@ -1,3 +1,4 @@
+import type { Doc } from "@shared/doc";
 import {
   useMutation,
   useQuery,
@@ -207,6 +208,18 @@ export function useLogout() {
       client.setQueryData(queryKeys.me, null);
       client.removeQueries({ queryKey: ["maps"] });
       client.removeQueries({ queryKey: ["map"] });
+    },
+  });
+}
+
+export function useImportMap() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { doc: Doc }) => api.maps.import(input),
+    retry: false,
+    onSuccess: ({ map }) => {
+      client.setQueryData(queryKeys.map(map.id), map);
+      invalidateMapLists(client);
     },
   });
 }

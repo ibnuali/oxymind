@@ -33,9 +33,9 @@ export function useAutosave({
   const firstDirtyRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const scheduleRef = useRef<() => void>(() => {});
-  const saveRef = useRef<
-    (init?: { keepalive?: boolean }) => Promise<void>
-  >(async () => {});
+  const saveRef = useRef<(init?: { keepalive?: boolean }) => Promise<void>>(
+    async () => {},
+  );
 
   const setSaveState = useCallback((next: SaveState) => {
     if (mountedRef.current) setState(next);
@@ -103,9 +103,7 @@ export function useAutosave({
         } else {
           setSaveState("error");
           onErrorRef.current?.(
-            error instanceof Error
-              ? error.message
-              : "Could not save this map.",
+            error instanceof Error ? error.message : "Could not save this map.",
           );
         }
       } finally {

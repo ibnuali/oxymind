@@ -34,4 +34,4 @@ export const updateMapSchema = z
     { message: "No fields to update" },
   );
 
-export const importMapSchema = z.strictObject({doc: z.unknown()});
+export const importMapSchema = z.strictObject({ doc: z.unknown() });

@@ -13,7 +13,7 @@ single URL to share.
 
 ## Status
 
-Phase 6 complete — polish, hardening, and maintenance.
+Phase 7 implemented locally — JSON/Markdown import and shared document validation. Browser mobile/keyboard smoke and a live legacy audit remain release prerequisites.
 
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
@@ -26,20 +26,41 @@ Phase 6 complete — polish, hardening, and maintenance.
 - [x] Security headers, image signature checks, document size caps, maintenance cron
 
 Registering creates the account and a Welcome map in one step. Open any map from
-the workspace to edit it; changes autosave after 800 ms and survive reloads.
+the workspace to edit it; changes autosave after 800 ms. Only changes acknowledged by the server survive reloads.
 
-## Planned phases 7–10
+## Phases 7–10
 
-The next-phase scope is agreed; the technical design and implementation plans
-are ready for review. These features are not implemented yet.
+Phase 7 is implemented on this branch. Phases 8–10 remain planned and are not implemented.
 
-- **Phase 7:** JSON/Markdown import and shared document validation.
+- **Phase 7:** JSON/Markdown import and shared document validation (implemented).
 - **Phase 8:** Local draft recovery and server version checkpoints.
 - **Phase 9:** Workspace folders, tags, pagination, and bulk actions.
 - **Phase 10:** AI map generation and branch expansion with preview and undo.
 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
 for dependencies, API/data changes, test cases, and release criteria.
+
+## Importing maps
+
+Choose **Create New → Import JSON or Markdown…**, select one file, review its title, sheet/topic counts and warnings, then choose **Import**. Import always creates a new map; cancel and failed validation leave existing maps unchanged. A pending import accepts only one submission. A timed-out request may have succeeded: check the workspace before retrying manually; creation is never automatically retried.
+
+- **Oxymind JSON v1** (`.json`): preserves all non-image content, styles, sheets and annotations with fresh IDs. Exported JSON contains image keys, not binaries; imports remove every image reference and show a warning. Internal **Duplicate** copies binary images into the new map instead.
+- **Markdown outline** (`.md` / `.markdown`): headings `#`–`######`, bullets `-`, `*`, `+`, two spaces per indent. The first heading is the title/root; without one, the filename is used. Heading jumps attach to the nearest ancestor. Inline markup stays plain text. Tabs and odd indents are errors with line numbers. Other syntax (including code fences and their contents, paragraphs, quotes and HTML) is skipped with warnings. Markdown does not restore annotation graphs or styles.
+- Local files may be at most **5,000,000 bytes**, including pretty JSON. Converted compact documents must fit **900,000 UTF-8 bytes**, **5,000 topics**, **64 levels** (root at 1) and **50 sheets**. No Xmind, ZIP, OPML, PDF, remote URL or multi-file import.
+- Legacy documents outside the validator's limits are downloadable as original JSON for manual repair. A save error also offers **Download JSON** so changes can be preserved. Documents are never automatically truncated.
+
+### Legacy audit before production enforcement
+
+Back up data, stop local writers and use an offline copy of persisted Miniflare D1/R2 state. `--state DIR` expects `DIR/d1` and `DIR/r2`; `--database` and `--bucket` are the actual persisted binding identifiers, not assumed names. Access to these local files is the administrative authority; there is no public audit endpoint. This CLI does not connect to a live Cloudflare account or automatically copy production data.
+
+```bash
+bun run audit:documents --state /path/to/state-copy --database DATABASE_ID --bucket BUCKET_NAME --owner OWNER_ID
+bun run audit:documents --state /path/to/state-copy --database DATABASE_ID --bucket BUCKET_NAME --owner OWNER_ID --repair --map MAP_ID --version VERSION_FROM_AUDIT
+```
+
+Default audit changes no document data and prints only map IDs, versions and structured issues. Explicit repair copies legacy foreign-map image references only when the source belongs to the same owner. It uses document/version CAS and compensates staged files on failure. Missing binaries, other-owner assets and structural violations require manual repair or original JSON download. Re-run audit afterward; successful repair increments the version, repeated repair is a no-op. D1/R2 cannot share a transaction: maintenance cleans residual staged objects after the 24-hour grace if immediate compensation fails. Run the live dataset audit/repair on a verified backup before deploying ownership enforcement.
+
+`bun run test:phase7` and `bun run smoke:import` need no Cloudflare credentials and use disposable real local D1/R2. The installed Miniflare runtime supports a compatibility date through August 2026; tests/CLI use `2026-08-01`, without changing the production date. See the [implementation report](docs/superpowers/reports/2026-11-15-phase-7-implementation.md) for exact results and pending browser/production evidence.
 
 ## Rich content
 
@@ -78,7 +99,7 @@ for dependencies, API/data changes, test cases, and release criteria.
   panel overlays the canvas and a Tools menu exposes all actions on mobile.
 - Canvas nodes and edge layers are memoized; above 800 nodes, off-screen nodes
   are culled from rendering. History is capped at 100 snapshots.
-- Documents are capped at 900 KB on both the client and server.
+- Documents are capped at 900,000 UTF-8 bytes of compact JSON on both client and server, with 5,000 topics, 64 levels (root at 1), and 50 sheets. Exact limits are accepted.
 
 ## Security and maintenance
 
@@ -91,11 +112,10 @@ for dependencies, API/data changes, test cases, and release criteria.
   renamed file cannot masquerade as an image.
 - Static assets ship `public/_headers` with CSP, nosniff, frame-deny, and
   permissions policy.
-- API enforces same-origin writes, secure headers, 1 MB request bodies, and
-  900 KB map documents.
+- API enforces same-origin writes, secure headers, streamed JSON request bodies up to 1,000,000 UTF-8 bytes, and compact map documents up to 900,000 UTF-8 bytes.
 - A daily cron (`0 3 * * *`, configured in `alchemy.run.ts`) deletes expired
   sessions and login attempts, purges trash older than 30 days, and removes
-  orphaned R2 images/thumbnails.
+  orphaned R2 images/thumbnails after at least 24 hours of grace.
 - Deleting a map permanently also removes its R2 images and thumbnail.
 
 ## Accounts and persistence
@@ -172,7 +192,10 @@ bun install
 | `bun run build` | Builds the SPA into `dist/client` |
 | `bun run deploy` | Builds the SPA and deploys the stack to Cloudflare |
 | `bun run typecheck` | Type-checks web, Worker, and infrastructure code separately |
-| `bun run test` | Runs Vitest unit tests |
+| `bun run test` | Runs unit and local Miniflare D1/R2 integration tests |
+| `bun run test:phase7` | Runs Phase 7 validator, parser, flow, CLI and D1/R2 regression gates |
+| `bun run smoke:import` | Runs local JSON/Markdown import→edit→save→export smoke scenarios |
+| `bun run audit:documents --help` | Describes local owner-scoped legacy audit and explicit CAS repair |
 
 ### Local development
 
@@ -268,7 +291,7 @@ migrations/              D1 migrations (applied on deploy)
 server/                  Hono Worker (API under /api/*)
 shared/                  Environment-agnostic domain, templates, and layout code
 src/                     React SPA
-tests/                   Vitest unit tests
+tests/                   Vitest unit and local D1/R2 integration tests
 dist/client              Vite build output, uploaded as Worker assets
 ```
 
@@ -295,6 +318,6 @@ dist/client              Vite build output, uploaded as Worker assets
   iteration count in `server/lib/password.ts` and keep the rate limit tight.
 - Local dev data lives under `.alchemy/local` and `.alchemy/state`. Delete those
   directories to start with a fresh database and state.
-- Image objects are keyed `maps/{mapId}/{id}.{ext}` and recorded in the
+- Image objects are keyed under `maps/{mapId}/` and recorded in the
   `attachments` table. Purging a map removes its objects immediately; the daily
   maintenance job removes orphaned ones.

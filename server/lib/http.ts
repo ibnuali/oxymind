@@ -34,46 +34,54 @@ export async function parseBody<T>(
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
-    if (reader) while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BODY_BYTES) {
-        await reader.cancel();
-        throw new ApiError(413, "PAYLOAD_TOO_LARGE", "Request body exceeds 1,000,000 UTF-8 bytes");
+    if (reader)
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_BODY_BYTES) {
+          await reader.cancel();
+          throw new ApiError(
+            413,
+            "PAYLOAD_TOO_LARGE",
+            "Request body exceeds 1,000,000 UTF-8 bytes",
+          );
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
-    }
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw new ApiError(400, "INVALID_BODY", "Request body could not be read");
-  } finally { reader?.releaseLock(); }
+  } finally {
+    reader?.releaseLock();
+  }
   const bytes = new Uint8Array(size);
   let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   let text: string;
-  try { text = new TextDecoder("utf-8", {fatal:true, ignoreBOM:false}).decode(bytes); }
-  catch { throw new ApiError(400, "INVALID_BODY", "Request body must use UTF-8"); }
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
+      bytes,
+    );
+  } catch {
+    throw new ApiError(400, "INVALID_BODY", "Request body must use UTF-8");
+  }
 
   let body: unknown;
   try {
     body = text.length === 0 ? {} : JSON.parse(text);
   } catch {
-    throw new ApiError(
-      400,
-      "INVALID_JSON",
-      "Request body must be valid JSON",
-    );
+    throw new ApiError(400, "INVALID_JSON", "Request body must be valid JSON");
   }
 
   const result = schema.safeParse(body);
   if (!result.success) {
-    throw new ApiError(
-      400,
-      "VALIDATION_ERROR",
-      "Invalid request body",
-      { issues: result.error.issues },
-    );
+    throw new ApiError(400, "VALIDATION_ERROR", "Invalid request body", {
+      issues: result.error.issues,
+    });
   }
 
   return result.data;
@@ -89,9 +97,7 @@ export function apiErrorResponse(
         error: {
           code: error.code,
           message: error.message,
-          ...(error.details === undefined
-            ? {}
-            : { details: error.details }),
+          ...(error.details === undefined ? {} : { details: error.details }),
         },
       },
       error.status,

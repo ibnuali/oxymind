@@ -1,6 +1,11 @@
 import { remapDocIds } from "../../shared/import";
 import { createMapFromDoc, requireValidDoc } from "../lib/createMapFromDoc";
-import { assertMapImagesOwned, cloneMapAssets, attachmentStatement, cleanupStagedKeys } from "../lib/mapAssets";
+import {
+  assertMapImagesOwned,
+  cloneMapAssets,
+  attachmentStatement,
+  cleanupStagedKeys,
+} from "../lib/mapAssets";
 import { validateDoc } from "../../shared/validation";
 import { Hono } from "hono";
 import type { Doc } from "../../shared/doc";
@@ -18,13 +23,23 @@ import {
   toApiMapSummary,
   type MapRow,
 } from "../lib/maps";
-import { createMapSchema, importMapSchema, updateMapSchema } from "../lib/validate";
+import {
+  createMapSchema,
+  importMapSchema,
+  updateMapSchema,
+} from "../lib/validate";
 import { requireUser } from "../middleware/auth";
 
 type Filter = "recent" | "all" | "starred" | "shared" | "trash";
 type Sort = "recent" | "created" | "title";
 
-const FILTERS = new Set<Filter>(["recent", "all", "starred", "shared", "trash"]);
+const FILTERS = new Set<Filter>([
+  "recent",
+  "all",
+  "starred",
+  "shared",
+  "trash",
+]);
 const SORTS = new Set<Sort>(["recent", "created", "title"]);
 
 function normalizeFilter(value: string | undefined): Filter {
@@ -122,7 +137,10 @@ maps.post("/", async (context) => {
 maps.post("/import", async (context) => {
   const data = await parseBody(context, importMapSchema);
   const doc = requireValidDoc(data.doc);
-  return context.json(await createMapFromDoc(context.env, context.get("user").id, doc), 201);
+  return context.json(
+    await createMapFromDoc(context.env, context.get("user").id, doc),
+    201,
+  );
 });
 
 maps.get("/:id/thumbnail", async (context) => {
@@ -287,11 +305,22 @@ maps.patch("/:id", async (context) => {
   let validatedDoc: Doc | undefined;
   if (data.doc !== undefined) {
     const result = validateDoc(data.doc);
-    if (!result.ok) throw new ApiError(result.issues.some(i => i.code === "DOCUMENT_TOO_LARGE") ? 413 : 400, "INVALID_DOCUMENT", "This map needs repair. Download JSON before making changes.", {issues:result.issues});
-    if (result.doc.id !== id) throw new ApiError(400,"INVALID_DOCUMENT","Document id must match the map id");
+    if (!result.ok)
+      throw new ApiError(
+        result.issues.some((i) => i.code === "DOCUMENT_TOO_LARGE") ? 413 : 400,
+        "INVALID_DOCUMENT",
+        "This map needs repair. Download JSON before making changes.",
+        { issues: result.issues },
+      );
+    if (result.doc.id !== id)
+      throw new ApiError(
+        400,
+        "INVALID_DOCUMENT",
+        "Document id must match the map id",
+      );
     validatedDoc = result.doc;
   }
-  const input = {...data, doc: validatedDoc};
+  const input = { ...data, doc: validatedDoc };
   const row = await first<MapRow>(
     context.env.DB,
     "SELECT * FROM maps WHERE id = ? AND owner_id = ?",
@@ -391,6 +420,8 @@ maps.patch("/:id", async (context) => {
         title: index === 0 ? title : sheet.title,
       })),
     };
+    requireValidDoc(renamed);
+    await assertMapImagesOwned(context.env.DB, id, renamed);
     const nextVersion = row.version + 1;
 
     const result = await context.env.DB.prepare(
@@ -569,8 +600,15 @@ maps.post("/:id/duplicate", async (context) => {
     duplicate.sheets[0]!.title = title;
     requireValidDoc(duplicate);
     await context.env.DB.batch([
-      insertMapStatement(context.env.DB, {id:newMapId, ownerId:user.id, doc:duplicate, now}),
-      ...cloned.attachments.map(a => attachmentStatement(context.env.DB, newMapId, a)),
+      insertMapStatement(context.env.DB, {
+        id: newMapId,
+        ownerId: user.id,
+        doc: duplicate,
+        now,
+      }),
+      ...cloned.attachments.map((a) =>
+        attachmentStatement(context.env.DB, newMapId, a),
+      ),
     ]);
   } catch (error) {
     await cleanupStagedKeys(context.env.BUCKET, cloned.stagedKeys);

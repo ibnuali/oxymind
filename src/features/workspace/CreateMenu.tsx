@@ -6,16 +6,15 @@ import { useClickOutside } from "@/lib/useClickOutside";
 
 export function CreateMenu({
   onCreate,
+  onImport,
   pending,
 }: {
   onCreate: (templateId: string) => void;
+  onImport: () => void;
   pending: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const ref = useClickOutside<HTMLDivElement>(
-    () => setOpen(false),
-    open,
-  );
+  const ref = useClickOutside<HTMLDivElement>(() => setOpen(false), open);
 
   const templates = TEMPLATE_CATALOG.filter(
     (template) => template.id !== "blank",
@@ -57,6 +56,16 @@ export function CreateMenu({
             </span>
           </button>
 
+          <button
+            type="button"
+            className="w-full rounded-lg px-2.5 py-2 text-left text-sm text-dash-text hover:bg-white/[0.06]"
+            onClick={() => {
+              setOpen(false);
+              onImport();
+            }}
+          >
+            Import JSON or Markdown…
+          </button>
           <div className="my-1 h-px bg-dash-border" />
 
           <p className="flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-semibold tracking-[0.14em] text-dash-muted uppercase">

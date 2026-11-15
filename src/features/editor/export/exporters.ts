@@ -2,12 +2,7 @@ import type { Doc, Sheet, Topic } from "@shared/doc";
 import type { Theme } from "@shared/themes";
 import { buildSheetSvg, escapeXml } from "./toSvg";
 
-export type ExportFormat =
-  | "png"
-  | "svg"
-  | "markdown"
-  | "json"
-  | "print";
+export type ExportFormat = "png" | "svg" | "markdown" | "json" | "print";
 
 export function safeFilename(value: string): string {
   const cleaned = value
@@ -148,9 +143,7 @@ export function sheetToMarkdown(doc: Doc, sheet: Sheet): string {
   if (sheet.summaries.length > 0) {
     lines.push("## Summaries", "");
     for (const summary of sheet.summaries) {
-      lines.push(
-        `- ${summary.text}: ${summary.childIds.join(", ")}`,
-      );
+      lines.push(`- ${summary.text}: ${summary.childIds.join(", ")}`);
     }
     lines.push("");
   }
@@ -172,7 +165,7 @@ export function exportJson(doc: Doc): void {
     new Blob([JSON.stringify(doc, null, 2)], {
       type: "application/json;charset=utf-8",
     }),
-    `${safeFilename(doc.title)}.json`,
+    `${safeFilename(typeof doc?.title === "string" ? doc.title : "legacy-map")}.json`,
   );
 }
 
