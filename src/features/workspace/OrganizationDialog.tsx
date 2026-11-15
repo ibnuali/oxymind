@@ -13,6 +13,7 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
   const query = kind === "folders" ? folders : tags,
     mutation = useOrganizationMutation();
   async function save() {
+    if (mutation.isPending) return;
     setError("");
     try {
       await mutation.mutateAsync({
@@ -32,10 +33,16 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
       open
       title="Manage folders and tags"
       description="Deleting a folder or tag preserves every map."
-      onClose={onClose}
+      onClose={() => {
+        if (!mutation.isPending) onClose();
+      }}
       className="max-h-[90dvh] overflow-y-auto"
       footer={
-        <Button variant="outline" onClick={onClose}>
+        <Button
+          variant="outline"
+          disabled={mutation.isPending}
+          onClick={onClose}
+        >
           Done
         </Button>
       }
@@ -44,6 +51,7 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
         {(["folders", "tags"] as const).map((value) => (
           <Button
             key={value}
+            disabled={mutation.isPending}
             size="sm"
             variant={value === kind ? "primary" : "outline"}
             onClick={() => {
@@ -68,6 +76,7 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
           {editing ? "Rename" : "New"} {kind === "folders" ? "folder" : "tag"}
           <input
             aria-label="Name"
+            disabled={mutation.isPending}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="mt-1 w-full rounded border border-dash-border bg-dash-bg p-2"
@@ -79,6 +88,7 @@ export function OrganizationDialog({ onClose }: { onClose: () => void }) {
         {editing ? (
           <Button
             type="button"
+            disabled={mutation.isPending}
             variant="outline"
             onClick={() => {
               setEditing(null);
