@@ -1,6 +1,8 @@
+import { validateDoc } from "@shared/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
 import type { EditorStoreApi } from "../store";
+import { buildAutosavePayload } from "./autosavePayload";
 
 export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
@@ -32,9 +34,9 @@ export function useAutosave({
   const firstDirtyRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const scheduleRef = useRef<() => void>(() => {});
-  const saveRef = useRef<
-    (init?: { keepalive?: boolean }) => Promise<void>
-  >(async () => {});
+  const saveRef = useRef<(init?: { keepalive?: boolean }) => Promise<void>>(
+    async () => {},
+  );
 
   const setSaveState = useCallback((next: SaveState) => {
     if (mountedRef.current) setState(next);
@@ -61,14 +63,14 @@ export function useAutosave({
       setSaveState("saving");
 
       const doc = store.getState().doc;
-      const serialized = JSON.stringify(doc);
+      const validation = validateDoc(doc);
 
-      if (serialized.length > 900_000) {
+      if (!validation.ok) {
         savingRef.current = false;
         dirtyRef.current = true;
         setSaveState("error");
         onErrorRef.current?.(
-          "This map is too large to save (over 900 KB). Remove an image or split the map.",
+          "This map needs repair before saving. Download JSON to preserve your work.",
         );
         return;
       }
@@ -76,7 +78,7 @@ export function useAutosave({
       try {
         const result = await api.maps.update(
           mapId,
-          { doc, title: doc.title, baseVersion: versionRef.current },
+          buildAutosavePayload(doc, versionRef.current),
           init,
         );
 
@@ -102,9 +104,7 @@ export function useAutosave({
         } else {
           setSaveState("error");
           onErrorRef.current?.(
-            error instanceof Error
-              ? error.message
-              : "Could not save this map.",
+            error instanceof Error ? error.message : "Could not save this map.",
           );
         }
       } finally {

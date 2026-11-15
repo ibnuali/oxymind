@@ -1,3 +1,4 @@
+import { validateDoc } from "@shared/validation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { findParent } from "@shared/tree";
@@ -104,9 +105,7 @@ function EditorSession({ map }: { map: MapDetail }) {
 
       const target = event.target as HTMLElement | null;
       if (
-        target?.closest(
-          "input, textarea, select, [contenteditable='true']",
-        )
+        target?.closest("input, textarea, select, [contenteditable='true']")
       ) {
         return;
       }
@@ -123,9 +122,7 @@ function EditorSession({ map }: { map: MapDetail }) {
     setPanel((current) => (current === next ? null : next));
   };
 
-  const handleFileChange = async (
-    event: ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     const targetId = selectedIds[0];
@@ -201,15 +198,11 @@ function EditorSession({ map }: { map: MapDetail }) {
       : undefined;
   const annotationSummary =
     annotationTarget?.kind === "summary"
-      ? sheet.summaries.find(
-          (summary) => summary.id === annotationTarget.id,
-        )
+      ? sheet.summaries.find((summary) => summary.id === annotationTarget.id)
       : undefined;
   const annotationBoundary =
     annotationTarget?.kind === "boundary"
-      ? sheet.boundaries.find(
-          (boundary) => boundary.id === annotationTarget.id,
-        )
+      ? sheet.boundaries.find((boundary) => boundary.id === annotationTarget.id)
       : undefined;
   const annotationInitial =
     annotationRelationship?.label ??
@@ -382,6 +375,24 @@ function EditorSession({ map }: { map: MapDetail }) {
         onChange={(event) => void handleFileChange(event)}
       />
 
+      {autosave.state === "error" ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-center gap-3 bg-amber-100 px-3 py-2 text-sm text-amber-950"
+        >
+          <span>
+            This map could not be saved. Download JSON to preserve your changes
+            before repairing or retrying.
+          </span>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => exportJson(doc)}
+          >
+            Download JSON
+          </button>
+        </div>
+      ) : null}
       {relationshipMode ? (
         <div className="pointer-events-none absolute top-14 left-1/2 z-30 -translate-x-1/2 rounded-full border border-chrome-border bg-white/95 px-3 py-1.5 text-[11px] text-chrome-text shadow-[0_8px_20px_rgba(16,16,20,0.12)]">
           Click the source topic, then the target · Esc to cancel
@@ -638,5 +649,27 @@ export default function EditorPage() {
     return <EditorError error={null} />;
   }
 
+  const validation = validateDoc(mapQuery.data.doc);
+  if (!validation.ok)
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-dash-bg p-6 text-dash-text">
+        <h1 className="text-lg font-semibold">This map needs repair</h1>
+        <p className="max-w-lg text-sm">
+          This legacy document cannot safely open in the editor. Download the
+          original JSON to preserve all content; no topics have been removed.
+        </p>
+        <ul className="max-h-64 overflow-auto text-sm">
+          {validation.issues.map((issue, index) => (
+            <li key={index}>
+              {issue.path.join(".") || "document"}: {issue.message}
+            </li>
+          ))}
+        </ul>
+        <Button onClick={() => exportJson(mapQuery.data!.doc)}>
+          Download JSON
+        </Button>
+        <Link to="/">Back to files</Link>
+      </div>
+    );
   return <LoadedEditor key={mapQuery.data.id} map={mapQuery.data} />;
 }

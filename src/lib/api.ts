@@ -1,3 +1,4 @@
+import type { ImportWarning } from "@shared/import";
 import type { Doc } from "@shared/doc";
 
 export interface User {
@@ -63,10 +64,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
     credentials: "same-origin",
     ...options,
@@ -82,12 +80,10 @@ async function request<T>(
     return undefined as T;
   }
 
-  const data = (await response.json().catch(() => null)) as
-    | {
-        error?: { code?: string; message?: string; details?: unknown };
-        version?: number;
-      }
-    | null;
+  const data = (await response.json().catch(() => null)) as {
+    error?: { code?: string; message?: string; details?: unknown };
+    version?: number;
+  } | null;
 
   if (!response.ok) {
     throw new ApiError(
@@ -126,24 +122,26 @@ export const api = {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    logout: () =>
-      request<void>("/api/auth/logout", { method: "POST" }),
+    logout: () => request<void>("/api/auth/logout", { method: "POST" }),
   },
   maps: {
-    list: (input: {
-      filter: MapFilter;
-      q?: string;
-      sort: MapSort;
-    }) => {
+    import: (input: { doc: Doc }) =>
+      request<{ map: MapDetail; warnings: ImportWarning[] }>(
+        "/api/maps/import",
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(30_000),
+        },
+      ),
+    list: (input: { filter: MapFilter; q?: string; sort: MapSort }) => {
       const params = new URLSearchParams({
         filter: input.filter,
         sort: input.sort,
       });
       if (input.q) params.set("q", input.q);
 
-      return request<{ maps: MapSummary[] }>(
-        `/api/maps?${params.toString()}`,
-      );
+      return request<{ maps: MapSummary[] }>(`/api/maps?${params.toString()}`);
     },
     get: (id: string) =>
       request<{ map: MapDetail }>(`/api/maps/${encodeURIComponent(id)}`),
@@ -216,9 +214,7 @@ export const api = {
   },
   share: {
     get: (token: string) =>
-      request<{ map: SharedMap }>(
-        `/api/share/${encodeURIComponent(token)}`,
-      ),
+      request<{ map: SharedMap }>(`/api/share/${encodeURIComponent(token)}`),
   },
 };
 

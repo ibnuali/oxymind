@@ -10,9 +10,9 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
 
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
-    env.DB.prepare(
-      "DELETE FROM login_attempts WHERE created_at < ?",
-    ).bind(now - DAY),
+    env.DB.prepare("DELETE FROM login_attempts WHERE created_at < ?").bind(
+      now - DAY,
+    ),
   ]);
 
   const cutoff = now - TRASH_RETENTION_DAYS * DAY;
@@ -46,10 +46,7 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
   try {
     const attachmentKeys = new Set(
       (
-        await all<{ r2_key: string }>(
-          env.DB,
-          "SELECT r2_key FROM attachments",
-        )
+        await all<{ r2_key: string }>(env.DB, "SELECT r2_key FROM attachments")
       ).map((row) => row.r2_key),
     );
 
@@ -59,8 +56,12 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
     do {
       const listed = await env.BUCKET.list({ prefix: "maps/", cursor });
       const orphans = listed.objects
-        .map((object) => object.key)
-        .filter((key) => !attachmentKeys.has(key));
+        .filter(
+          (object) =>
+            object.uploaded.getTime() <= now - DAY &&
+            !attachmentKeys.has(object.key),
+        )
+        .map((object) => object.key);
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);
@@ -85,8 +86,12 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
     do {
       const listed = await env.BUCKET.list({ prefix: "thumbs/", cursor });
       const orphans = listed.objects
-        .map((object) => object.key)
-        .filter((key) => !thumbnailKeys.has(key));
+        .filter(
+          (object) =>
+            object.uploaded.getTime() <= now - DAY &&
+            !thumbnailKeys.has(object.key),
+        )
+        .map((object) => object.key);
 
       if (orphans.length > 0) {
         await env.BUCKET.delete(orphans);

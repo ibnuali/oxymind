@@ -1,3 +1,4 @@
+import { ImportDialog } from "./ImportDialog";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
@@ -144,6 +145,7 @@ function EmptyState({
 }
 
 export default function WorkspacePage() {
+  const [importOpen, setImportOpen] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const view = VIEWS[pathname] ?? VIEWS["/"]!;
@@ -234,6 +236,9 @@ export default function WorkspacePage() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-dash-bg text-dash-text">
+      {importOpen ? (
+        <ImportDialog onClose={() => setImportOpen(false)} />
+      ) : null}
       <div className="hidden md:flex">
         <Sidebar />
       </div>
@@ -290,6 +295,7 @@ export default function WorkspacePage() {
 
             {view.create ? (
               <CreateMenu
+                onImport={() => setImportOpen(true)}
                 onCreate={handleCreate}
                 pending={createMap.isPending}
               />
@@ -435,10 +441,7 @@ export default function WorkspacePage() {
                       title={`No maps match “${debouncedSearch}”`}
                       description="Try a different search term or clear the search."
                       action={
-                        <Button
-                          variant="outline"
-                          onClick={() => setSearch("")}
-                        >
+                        <Button variant="outline" onClick={() => setSearch("")}>
                           Clear search
                         </Button>
                       }

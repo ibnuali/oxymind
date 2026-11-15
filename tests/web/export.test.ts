@@ -63,10 +63,7 @@ describe("buildBoundaryGeometry", () => {
 
 describe("markdown export", () => {
   it("renders the outline, notes, links, and markers", () => {
-    const root = node("root", [
-      node("a"),
-      node("b"),
-    ]);
+    const root = node("root", [node("a"), node("b")]);
     root.children[0]!.note = "Some context";
     root.children[0]!.link = "https://example.com";
     root.children[0]!.markers = [{ group: "priority", value: "1" }];
@@ -97,4 +94,46 @@ describe("SVG export", () => {
     expect(width).toBeGreaterThan(200);
     expect(height).toBeGreaterThan(100);
   });
+});
+
+it("downloads the original malformed legacy JSON even when its title is missing", async () => {
+  const { exportJson } = await import("@/features/editor/export/exporters");
+  const original = {
+    schemaVersion: 1,
+    sheets: [],
+    privateNote: "Preserve this",
+  };
+  let downloaded: Blob | undefined;
+  let clicked = false;
+  const oldDocument = globalThis.document,
+    oldWindow = globalThis.window;
+  const create = URL.createObjectURL,
+    revoke = URL.revokeObjectURL;
+  URL.createObjectURL = (blob: Blob) => {
+    downloaded = blob;
+    return "blob:local";
+  };
+  URL.revokeObjectURL = () => {};
+  const anchor = {
+    href: "",
+    download: "",
+    click: () => {
+      clicked = true;
+    },
+    remove: () => {},
+  };
+  Object.assign(globalThis, {
+    document: { createElement: () => anchor, body: { appendChild: () => {} } },
+    window: { setTimeout: () => 0 },
+  });
+  try {
+    exportJson(original as unknown as Doc);
+    expect(clicked).toBe(true);
+    expect(JSON.parse(await downloaded!.text())).toEqual(original);
+    expect(anchor.download).toMatch(/\.json$/);
+  } finally {
+    URL.createObjectURL = create;
+    URL.revokeObjectURL = revoke;
+    Object.assign(globalThis, { document: oldDocument, window: oldWindow });
+  }
 });
