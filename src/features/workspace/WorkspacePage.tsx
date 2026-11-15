@@ -1,5 +1,15 @@
+import { OrganizationDialog } from "./OrganizationDialog";
+import { BulkActionBar } from "./BulkActionBar";
+import {
+  WorkspaceSelection,
+  flattenMapPages,
+  readWorkspaceParams,
+  writeWorkspaceParams,
+} from "./workspaceSelection";
+import { useBulkMaps, useOrganization } from "@/lib/queries";
+import type { BulkAction } from "@shared/workspace";
 import { ImportDialog } from "./ImportDialog";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowUpDown,
   LayoutGrid,
@@ -9,7 +19,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ToastProvider";
@@ -151,8 +161,28 @@ export default function WorkspacePage() {
   const view = VIEWS[pathname] ?? VIEWS["/"]!;
 
   const [layout, setLayout] = useState<"grid" | "list">("grid");
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<MapSort>("recent");
+  const [params, setParams] = useSearchParams();
+  const { q: search, sort, folderId, tagIds } = readWorkspaceParams(params);
+  const changeParams = (
+    patch: Partial<ReturnType<typeof readWorkspaceParams>>,
+  ) =>
+    setParams(
+      writeWorkspaceParams(params, {
+        ...readWorkspaceParams(params),
+        ...patch,
+      }),
+      { replace: true },
+    );
+  const setSearch = (q: string) => changeParams({ q });
+  const setSort = (sort: MapSort) => changeParams({ sort });
+  const [organizationOpen, setOrganizationOpen] = useState(false);
+  const [organizeTarget, setOrganizeTarget] = useState<MapSummary | null>(null);
+  const [selection] = useState(() => new WorkspaceSelection());
+  const [, renderSelection] = useState(0);
+  const refreshSelection = () => renderSelection((n) => n + 1);
+  const folders = useOrganization("folders"),
+    tags = useOrganization("tags");
+  const bulk = useBulkMaps();
   const [sortOpen, setSortOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const { show: showToast } = useToast();
@@ -167,11 +197,18 @@ export default function WorkspacePage() {
   );
 
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
+  selection.resetFor(
+    JSON.stringify([pathname, search, debouncedSearch, sort, folderId, tagIds]),
+  );
   const mapsQuery = useMaps(
-    view.filter ?? "all",
-    debouncedSearch,
-    sort,
-    view.mode === "maps",
+    {
+      filter: view.filter ?? "all",
+      q: debouncedSearch,
+      sort,
+      folderId,
+      tagIds,
+    },
+    view.mode === "maps" && debouncedSearch === search.trim(),
   );
 
   const createMap = useCreateMap();
@@ -181,12 +218,40 @@ export default function WorkspacePage() {
   const restoreMap = useRestoreMap();
   const purgeMap = usePurgeMap();
 
-  useEffect(() => {
-    setSearch("");
-    setSort("recent");
-  }, [pathname]);
-
-  const maps = mapsQuery.data ?? [];
+  const maps = flattenMapPages(mapsQuery.data?.pages);
+  // Reconcile during render so every handler sees the same IDs as the cards.
+  // Loading/error data may be incomplete or retained from the last good result.
+  if (mapsQuery.isSuccess && !mapsQuery.isFetching) {
+    const visibleIds = new Set(maps.map((map) => map.id));
+    for (const id of selection.selected) {
+      if (!visibleIds.has(id)) selection.selected.delete(id);
+    }
+  }
+  const selectionBusy =
+    bulk.isPending ||
+    updateMap.isPending ||
+    trashMap.isPending ||
+    restoreMap.isPending ||
+    purgeMap.isPending ||
+    mapsQuery.isFetching ||
+    debouncedSearch !== search.trim();
+  const removeSelected = (ids: string[]) => {
+    for (const id of ids) selection.selected.delete(id);
+    refreshSelection();
+  };
+  const applyBulk = (action: BulkAction, ids = [...selection.selected]) => {
+    if (selectionBusy || !ids.length) return;
+    bulk.mutate(
+      { ids, action },
+      {
+        onSuccess: () => {
+          removeSelected(ids);
+          setOrganizeTarget(null);
+        },
+        onError: reportError,
+      },
+    );
+  };
   const reportError = (error: unknown) =>
     showToast(errorMessage(error), "error");
 
@@ -212,7 +277,10 @@ export default function WorkspacePage() {
     updateMap.mutate(
       { id: renameTarget.id, title, baseVersion: renameTarget.version },
       {
-        onSuccess: () => setRenameTarget(null),
+        onSuccess: () => {
+          removeSelected([renameTarget.id]);
+          setRenameTarget(null);
+        },
         onError: (error) => setRenameError(errorMessage(error)),
       },
     );
@@ -240,7 +308,7 @@ export default function WorkspacePage() {
         <ImportDialog onClose={() => setImportOpen(false)} />
       ) : null}
       <div className="hidden md:flex">
-        <Sidebar />
+        <Sidebar onManageOrganization={() => setOrganizationOpen(true)} />
       </div>
 
       {mobileNav ? (
@@ -252,7 +320,13 @@ export default function WorkspacePage() {
             onClick={() => setMobileNav(false)}
           />
           <div className="relative z-10 h-full">
-            <Sidebar onNavigate={() => setMobileNav(false)} />
+            <Sidebar
+              onNavigate={() => setMobileNav(false)}
+              onManageOrganization={() => {
+                setMobileNav(false);
+                setOrganizationOpen(true);
+              }}
+            />
           </div>
         </div>
       ) : null}
@@ -371,6 +445,140 @@ export default function WorkspacePage() {
 
         <div className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8 sm:py-7">
+            {view.mode === "maps" ? (
+              <>
+                <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setOrganizationOpen(true)}
+                  >
+                    Manage folders and tags
+                  </Button>
+                  <label>
+                    Folder{" "}
+                    <select
+                      aria-label="Filter folder"
+                      value={folderId ?? ""}
+                      onChange={(e) =>
+                        changeParams({ folderId: e.target.value || undefined })
+                      }
+                      className="max-w-48 rounded bg-dash-card p-2"
+                    >
+                      <option value="">All folders</option>
+                      <option value="unfiled">Unfiled</option>
+                      {folderId &&
+                      folderId !== "unfiled" &&
+                      !folders.data?.some((f) => f.id === folderId) ? (
+                        <option value={folderId}>Unavailable folder</option>
+                      ) : null}
+                      {folders.data?.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <fieldset className="flex flex-wrap gap-2">
+                    <legend>Tags (match all)</legend>
+                    {tags.data?.map((tag) => (
+                      <label key={tag.id} className="flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={tagIds.includes(tag.id)}
+                          disabled={
+                            !tagIds.includes(tag.id) && tagIds.length >= 10
+                          }
+                          onChange={(e) =>
+                            changeParams({
+                              tagIds: e.target.checked
+                                ? [...tagIds, tag.id]
+                                : tagIds.filter((id) => id !== tag.id),
+                            })
+                          }
+                        />
+                        {tag.name}
+                      </label>
+                    ))}
+                  </fieldset>
+                  {folderId || tagIds.length || search ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        changeParams({ folderId: undefined, tagIds: [], q: "" })
+                      }
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
+                  <label className="w-full sm:hidden">
+                    Search maps
+                    <input
+                      type="search"
+                      aria-label="Search maps"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="mt-1 w-full rounded border border-dash-border bg-dash-card p-2"
+                    />
+                  </label>
+                  <label className="sm:hidden">
+                    Sort{" "}
+                    <select
+                      aria-label="Sort maps"
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value as MapSort)}
+                      className="rounded bg-dash-card p-2"
+                    >
+                      {SORT_OPTIONS.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!maps.length || selectionBusy}
+                    onClick={() => {
+                      selection.selectLoaded(maps.map((m) => m.id));
+                      refreshSelection();
+                    }}
+                  >
+                    Select loaded (up to 50)
+                  </Button>
+                </div>
+                {folders.isError || tags.isError ? (
+                  <p role="alert">
+                    Could not load folders or tags.{" "}
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        void folders.refetch();
+                        void tags.refetch();
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  </p>
+                ) : null}
+                {selection.selected.size ? (
+                  <BulkActionBar
+                    count={selection.selected.size}
+                    trash={view.filter === "trash"}
+                    pending={selectionBusy}
+                    folders={folders.data ?? []}
+                    tags={tags.data ?? []}
+                    onAction={(action) => applyBulk(action)}
+                    onClear={() => {
+                      selection.clear();
+                      refreshSelection();
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : null}
             {view.mode === "templates" ? (
               <TemplateGallery
                 onUse={handleCreate}
@@ -403,7 +611,7 @@ export default function WorkspacePage() {
                   <span className="text-[12px] text-dash-muted">
                     {mapsQuery.isLoading
                       ? "Loading…"
-                      : `${maps.length} ${maps.length === 1 ? "map" : "maps"}`}
+                      : `${maps.length} ${maps.length === 1 ? "map" : "maps"} loaded`}
                   </span>
                 </div>
 
@@ -420,7 +628,7 @@ export default function WorkspacePage() {
                       </div>
                     ))}
                   </div>
-                ) : mapsQuery.isError ? (
+                ) : mapsQuery.isError && !maps.length ? (
                   <EmptyState
                     icon={Trash2}
                     title="Could not load your maps"
@@ -435,7 +643,27 @@ export default function WorkspacePage() {
                     }
                   />
                 ) : maps.length === 0 ? (
-                  debouncedSearch ? (
+                  folderId || tagIds.length ? (
+                    <EmptyState
+                      icon={Search}
+                      title="No maps match these filters"
+                      description="Change the folder or tags, or clear filters."
+                      action={
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            changeParams({
+                              folderId: undefined,
+                              tagIds: [],
+                              q: "",
+                            })
+                          }
+                        >
+                          Clear filters
+                        </Button>
+                      }
+                    />
+                  ) : debouncedSearch ? (
                     <EmptyState
                       icon={Search}
                       title={`No maps match “${debouncedSearch}”`}
@@ -485,6 +713,17 @@ export default function WorkspacePage() {
                       <MapCard
                         key={map.id}
                         map={map}
+                        selected={selection.selected.has(map.id)}
+                        selectionDisabled={
+                          selectionBusy ||
+                          (!selection.selected.has(map.id) &&
+                            selection.selected.size >= 50)
+                        }
+                        onToggleSelection={() => {
+                          selection.toggle(map.id);
+                          refreshSelection();
+                        }}
+                        onOrganize={() => setOrganizeTarget(map)}
                         view={layout}
                         mode={view.filter === "trash" ? "trash" : "active"}
                         onOpen={() => navigate(`/map/${map.id}`)}
@@ -497,16 +736,21 @@ export default function WorkspacePage() {
                         onStar={() =>
                           updateMap.mutate(
                             { id: map.id, starred: !map.starred },
-                            { onError: reportError },
+                            {
+                              onSuccess: () => removeSelected([map.id]),
+                              onError: reportError,
+                            },
                           )
                         }
                         onTrash={() =>
                           trashMap.mutate(map.id, {
+                            onSuccess: () => removeSelected([map.id]),
                             onError: reportError,
                           })
                         }
                         onRestore={() =>
                           restoreMap.mutate(map.id, {
+                            onSuccess: () => removeSelected([map.id]),
                             onError: reportError,
                           })
                         }
@@ -515,12 +759,63 @@ export default function WorkspacePage() {
                     ))}
                   </div>
                 )}
+                {mapsQuery.isRefetchError &&
+                maps.length > 0 &&
+                !mapsQuery.isFetchNextPageError ? (
+                  <p role="alert" className="mt-3">
+                    Could not refresh maps.{" "}
+                    <Button
+                      variant="outline"
+                      onClick={() => void mapsQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  </p>
+                ) : null}
+                {mapsQuery.hasNextPage ? (
+                  <div className="mt-5 flex flex-col items-center gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={mapsQuery.isFetchingNextPage || bulk.isPending}
+                      onClick={() => void mapsQuery.fetchNextPage()}
+                    >
+                      {mapsQuery.isFetchingNextPage ? "Loading…" : "Load more"}
+                    </Button>
+                    {mapsQuery.isFetchNextPageError ? (
+                      <p role="alert">
+                        Could not load more maps. Try Load more again.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </>
             )}
           </div>
         </div>
       </main>
 
+      {organizationOpen ? (
+        <OrganizationDialog onClose={() => setOrganizationOpen(false)} />
+      ) : null}
+      {organizeTarget ? (
+        <Modal
+          open
+          title={`Organize ${organizeTarget.title}`}
+          onClose={() => {
+            if (!bulk.isPending) setOrganizeTarget(null);
+          }}
+        >
+          <BulkActionBar
+            count={1}
+            trash={false}
+            pending={selectionBusy}
+            folders={folders.data ?? []}
+            tags={tags.data ?? []}
+            onClear={() => setOrganizeTarget(null)}
+            onAction={(action) => applyBulk(action, [organizeTarget.id])}
+          />
+        </Modal>
+      ) : null}
       <Modal
         open={renameTarget !== null}
         title="Rename map"
@@ -586,7 +881,10 @@ export default function WorkspacePage() {
               onClick={() => {
                 if (!purgeTarget) return;
                 purgeMap.mutate(purgeTarget.id, {
-                  onSuccess: () => setPurgeTarget(null),
+                  onSuccess: () => {
+                    removeSelected([purgeTarget.id]);
+                    setPurgeTarget(null);
+                  },
                   onError: (error) => {
                     setPurgeTarget(null);
                     reportError(error);
