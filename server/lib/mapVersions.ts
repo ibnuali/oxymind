@@ -39,7 +39,7 @@ export function mapRevisionStatements(
       .bind(newId("version"), now, reason, ...guardArgs, reason, now - 300000),
     db
       .prepare(
-        `UPDATE maps SET doc=?,title=?,layout=?,starred=COALESCE(?,starred),updated_at=?,version=version+1,thumbnail_key=NULL WHERE ${guard}`,
+        `UPDATE maps SET doc=?,title=?,layout=?,starred=COALESCE(?,starred),updated_at=?,version=version+1,thumbnail_key=CASE WHEN ? = 'restore' THEN NULL ELSE thumbnail_key END WHERE ${guard}`,
       )
       .bind(
         JSON.stringify(doc),
@@ -47,6 +47,7 @@ export function mapRevisionStatements(
         doc.sheets[0]!.layout,
         input.starred === undefined ? null : input.starred ? 1 : 0,
         now,
+        reason,
         ...guardArgs,
       ),
     db

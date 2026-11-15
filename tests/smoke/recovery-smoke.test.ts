@@ -1,6 +1,8 @@
+import { createThumbnailWriter } from "../../src/features/editor/persist/thumbnail";
+import { saveMapRevision } from "../../server/lib/mapVersions";
 // Harness smoke: production controller/recovery/repository + real local D1/R2. No browser is driven.
 import "fake-indexeddb/auto";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { worker } from "../helpers/worker";
 import { createDraftRepository } from "../../src/features/editor/persist/draftRepository";
 import {
@@ -169,6 +171,52 @@ it("two tabs, reload, reconnect, expired session, image checkpoint restore and a
     expect(await repo.list("alice")).toEqual([]);
   } finally {
     for (const c of controllers) await c.dispose();
+    await w.close();
+  }
+}, 30000);
+
+it("two saves within thumbnail throttle retain a readable thumbnail after inactivity; restore forces freshness", async () => {
+  const w = await worker();
+  const m = ((await (await w.request("/maps", "POST", {})).json()) as any).map;
+  const save = (baseVersion: number, now: number) => saveMapRevision(w.env, {
+    ownerId: "alice", mapId: m.id, baseVersion, now, doc: m.doc, reason: "autosave",
+  });
+  const key = `thumbs/${m.id}.png`;
+  let uploads = 0;
+  const writer = createThumbnailWriter(async (doc) => {
+    uploads++;
+    await w.env.BUCKET.put(key, new TextEncoder().encode(doc.title));
+    await w.env.DB.prepare("UPDATE maps SET thumbnail_key=? WHERE id=?").bind(key, m.id).run();
+  });
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    m.doc.title = "first thumbnail";
+    await save(1, now);
+    writer.request(m.doc);
+    await writer.settle();
+    m.doc = { ...m.doc, title: "second save" };
+    await save(2, now + 1000);
+    writer.request(m.doc);
+    await writer.settle();
+    clock.mockReturnValue(now + 60000);
+    await writer.settle();
+    expect(uploads).toBe(1);
+    const thumbnail = await w.request(`/maps/${m.id}/thumbnail`);
+    expect(thumbnail.status).toBe(200);
+    expect(await thumbnail.text()).toBe("first thumbnail");
+    const checkpoint = ((await (await w.request(`/maps/${m.id}/versions`)).json()) as any).versions[0];
+    const response = await w.request(`/maps/${m.id}/versions/${checkpoint.id}/restore`, "POST", { baseVersion: 3 });
+    expect(response.status).toBe(200);
+    const restored = ((await response.json()) as any).map;
+    expect((await w.request(`/maps/${m.id}/thumbnail`)).status).toBe(404);
+    writer.request(restored.doc, true);
+    await writer.settle();
+    expect(uploads).toBe(2);
+    expect(await (await w.request(`/maps/${m.id}/thumbnail`)).text()).toBe(restored.doc.title);
+  } finally {
+    clock.mockRestore();
+    writer.dispose();
     await w.close();
   }
 }, 30000);
