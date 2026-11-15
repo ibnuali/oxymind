@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-24 z-[100] flex w-full max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-24 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
       >
         {toasts.map((toast) => (
           <div
@@ -59,7 +59,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 : "border-dash-border bg-dash-card/95 text-dash-text",
             )}
           >
-            <span className="min-w-0 flex-1 leading-relaxed">
+            <span className="min-w-0 flex-1 break-words leading-relaxed">
               {toast.message}
             </span>
             <button

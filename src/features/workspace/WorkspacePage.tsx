@@ -1,6 +1,9 @@
 import { useResponsiveLayout } from "@/lib/useResponsiveLayout";
 import { Overlay } from "@/components/ui/overlay";
-import { WorkspaceFilters, type WorkspaceFilterValue } from "./WorkspaceFilters";
+import {
+  WorkspaceFilters,
+  type WorkspaceFilterValue,
+} from "./WorkspaceFilters";
 import AiPage from "@/features/ai/AiPage";
 import { OrganizationDialog } from "./OrganizationDialog";
 import { BulkActionBar } from "./BulkActionBar";
@@ -165,13 +168,29 @@ export default function WorkspacePage() {
   const view = VIEWS[pathname] ?? VIEWS["/"]!;
 
   const { compact } = useResponsiveLayout();
-  const [filterDraft, setFilterDraft] = useState<WorkspaceFilterValue | null>(null);
+  const [filterDraft, setFilterDraft] = useState<WorkspaceFilterValue | null>(
+    null,
+  );
   const [params, setParams] = useSearchParams();
   const { q: search, sort, folderId, tagIds } = readWorkspaceParams(params);
   const layout = params.get("layout") === "list" ? "list" : "grid";
-  const setLayout = (value: "grid" | "list") => { const next = new URLSearchParams(params); next.set("layout",value); setParams(next,{replace:true}); };
-  const filterValue: WorkspaceFilterValue = {q:search,sort,folderId,tagIds,layout};
-  const applyFilters = (value:WorkspaceFilterValue) => { const next=writeWorkspaceParams(params,value);next.set("layout",value.layout);setParams(next,{replace:true}); };
+  const setLayout = (value: "grid" | "list") => {
+    const next = new URLSearchParams(params);
+    next.set("layout", value);
+    setParams(next, { replace: true });
+  };
+  const filterValue: WorkspaceFilterValue = {
+    q: search,
+    sort,
+    folderId,
+    tagIds,
+    layout,
+  };
+  const applyFilters = (value: WorkspaceFilterValue) => {
+    const next = writeWorkspaceParams(params, value);
+    next.set("layout", value.layout);
+    setParams(next, { replace: true });
+  };
   const changeParams = (
     patch: Partial<ReturnType<typeof readWorkspaceParams>>,
   ) =>
@@ -194,8 +213,12 @@ export default function WorkspacePage() {
   const bulk = useBulkMaps();
   const [sortOpen, setSortOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  useEffect(() => { if (!compact) setMobileNav(false); }, [compact]);
-  useEffect(() => { setMobileNav(false); }, [pathname]);
+  useEffect(() => {
+    if (!compact) setMobileNav(false);
+  }, [compact]);
+  useEffect(() => {
+    setMobileNav(false);
+  }, [pathname]);
   const { show: showToast } = useToast();
   const [renameTarget, setRenameTarget] = useState<MapSummary | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -324,15 +347,54 @@ export default function WorkspacePage() {
         <Sidebar onManageOrganization={() => setOrganizationOpen(true)} />
       </div>
 
-      <Overlay open={mobileNav && compact} title="Navigation" placement="fullscreen" onClose={() => setMobileNav(false)}>
-        <div className="min-h-0 overflow-y-auto"><Sidebar onNavigate={() => setMobileNav(false)} onManageOrganization={() => {setMobileNav(false);setOrganizationOpen(true);}} /></div>
+      <Overlay
+        open={mobileNav && compact}
+        title="Navigation"
+        placement="fullscreen"
+        onClose={() => setMobileNav(false)}
+      >
+        <div className="min-h-0 overflow-y-auto">
+          <Sidebar
+            onNavigate={() => setMobileNav(false)}
+            onManageOrganization={() => {
+              setMobileNav(false);
+              setOrganizationOpen(true);
+            }}
+          />
+        </div>
       </Overlay>
-      <Modal open={filterDraft !== null} title="Filters and view" onClose={() => setFilterDraft(null)} footer={<><Button variant="outline" onClick={() => setFilterDraft(null)}>Cancel</Button><Button onClick={() => {if(filterDraft) applyFilters(filterDraft);setFilterDraft(null);}}>Apply</Button></>}>
-        {filterDraft && <WorkspaceFilters value={filterDraft} folders={folders.data??[]} tags={tags.data??[]} onChange={setFilterDraft}/>}
+      <Modal
+        open={filterDraft !== null}
+        title="Filters and view"
+        onClose={() => setFilterDraft(null)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setFilterDraft(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (filterDraft) applyFilters(filterDraft);
+                setFilterDraft(null);
+              }}
+            >
+              Apply
+            </Button>
+          </>
+        }
+      >
+        {filterDraft && (
+          <WorkspaceFilters
+            value={filterDraft}
+            folders={folders.data ?? []}
+            tags={tags.data ?? []}
+            onChange={setFilterDraft}
+          />
+        )}
       </Modal>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-dash-border px-4 md:px-8">
+        <header className="flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-dash-border px-4 md:px-8">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -353,7 +415,7 @@ export default function WorkspacePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {view.searchable ? (
+            {view.searchable && !compact ? (
               <label className="relative hidden sm:block">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-dash-muted" />
                 <input
@@ -455,8 +517,47 @@ export default function WorkspacePage() {
                   >
                     Manage folders and tags
                   </Button>
-                  {compact ? <><Button variant="outline" onClick={() => setFilterDraft(filterValue)}>Filters and view</Button><span>{tagIds.length} tags · {folderId ? "Folder selected" : "All folders"}</span></> : <WorkspaceFilters value={filterValue} folders={folders.data??[]} tags={tags.data??[]} onChange={applyFilters}/>}
-                  {(folderId || tagIds.length || search) ? <Button variant="outline" onClick={() => changeParams({folderId:undefined,tagIds:[],q:""})}>Clear filters</Button>:null}
+                  {compact ? (
+                    <>
+                      <label className="w-full">
+                        Search files
+                        <input
+                          aria-label="Search files"
+                          type="search"
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          className="block w-full rounded border border-dash-border bg-dash-card p-2"
+                        />
+                      </label>
+                      <Button
+                        variant="outline"
+                        onClick={() => setFilterDraft(filterValue)}
+                      >
+                        Filters and view
+                      </Button>
+                      <span>
+                        {tagIds.length} tags ·{" "}
+                        {folderId ? "Folder selected" : "All folders"}
+                      </span>
+                    </>
+                  ) : (
+                    <WorkspaceFilters
+                      value={filterValue}
+                      folders={folders.data ?? []}
+                      tags={tags.data ?? []}
+                      onChange={applyFilters}
+                    />
+                  )}
+                  {folderId || tagIds.length || search ? (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        changeParams({ folderId: undefined, tagIds: [], q: "" })
+                      }
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="outline"
@@ -683,7 +784,9 @@ export default function WorkspacePage() {
                       disabled={paginationBusy}
                       onClick={() => {
                         if (!paginationBusy && mapsQuery.hasNextPage)
-                          void mapsQuery.fetchNextPage({ cancelRefetch: false });
+                          void mapsQuery.fetchNextPage({
+                            cancelRefetch: false,
+                          });
                       }}
                     >
                       {mapsQuery.isFetchingNextPage ? "Loading…" : "Load more"}

@@ -19,7 +19,10 @@ import { ApiError, api, type MapDetail } from "@/lib/api";
 import { useMap, useUpdateMap } from "@/lib/queries";
 import { ShareDialog } from "@/features/share/ShareDialog";
 import {
-  addChild, addSibling, deleteSelection, dropTopic,
+  addChild,
+  addSibling,
+  deleteSelection,
+  dropTopic,
   addBoundary,
   addRelationship,
   addSheet,
@@ -66,19 +69,27 @@ interface AnnotationTarget {
 
 function EditorSession({ map }: { map: MapDetail }) {
   const store = useEditorStoreApi();
-  const {compact}=useResponsiveLayout();
-  const canUndo=useEditorStore(s=>s.past.length>0),canRedo=useEditorStore(s=>s.future.length>0);
-  const editingId=useEditorStore(s=>s.editingId);
-  const [topicMore,setTopicMore]=useState(false);
-  const [move,setMove]=useState<{sourceId:string;targetId:string|null}|null>(null);
-  const [multi,setMulti]=useState<string[]|null>(null);
+  const { compact, coarsePointer } = useResponsiveLayout();
+  const canUndo = useEditorStore((s) => s.past.length > 0),
+    canRedo = useEditorStore((s) => s.future.length > 0);
+  const editingId = useEditorStore((s) => s.editingId);
+  const [topicMore, setTopicMore] = useState(false);
+  const [move, setMove] = useState<{
+    sourceId: string;
+    targetId: string | null;
+  } | null>(null);
+  const [multi, setMulti] = useState<string[] | null>(null);
   const doc = useEditorStore((state) => state.doc);
   const activeSheetId = useEditorStore((state) => state.activeSheetId);
   const selectedIds = useEditorStore((state) => state.selectedIds);
   const sheet =
     doc.sheets.find((candidate) => candidate.id === activeSheetId) ??
     doc.sheets[0]!;
-  useEffect(()=>{setMove(null);setMulti(null);setRelationshipMode(false);},[activeSheetId,map.id]);
+  useEffect(() => {
+    setMove(null);
+    setMulti(null);
+    setRelationshipMode(false);
+  }, [activeSheetId, map.id]);
   const theme = useMemo(() => getTheme(doc.themeId), [doc.themeId]);
   const canvasRef = useRef<MindMapHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -107,7 +118,8 @@ function EditorSession({ map }: { map: MapDetail }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || isModalOverlayActive() || event.key !== "?") return;
+      if (event.isComposing || isModalOverlayActive() || event.key !== "?")
+        return;
 
       const target = event.target as HTMLElement | null;
       if (
@@ -351,7 +363,11 @@ function EditorSession({ map }: { map: MapDetail }) {
   return (
     <div className="relative flex h-screen flex-col overflow-hidden">
       <EditorHeader
-        onUndo={()=>store.getState().undo()} onRedo={()=>store.getState().redo()} canUndo={canUndo} canRedo={canRedo} editing={editingId!==null}
+        onUndo={() => store.getState().undo()}
+        onRedo={() => store.getState().redo()}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        editing={editingId !== null}
         title={doc.title}
         onHistory={() => setHistoryOpen(true)}
         onRename={() => {
@@ -382,6 +398,8 @@ function EditorSession({ map }: { map: MapDetail }) {
         }}
         imageUploading={imageUploading}
         onRelationship={() => {
+          setMove(null);
+          setMulti(null);
           setRelationshipMode((value) => !value);
           setAnnotationTarget(null);
         }}
@@ -485,7 +503,10 @@ function EditorSession({ map }: { map: MapDetail }) {
       ) : null}
       {relationshipMode ? (
         <div className="absolute top-14 left-1/2 z-30 -translate-x-1/2 rounded-full border border-chrome-border bg-white/95 px-3 py-1.5 text-[11px] text-chrome-text shadow-[0_8px_20px_rgba(16,16,20,0.12)]">
-          Tap source, then target <Button onClick={()=>setRelationshipMode(false)}>Cancel relationship</Button>
+          Tap source, then target{" "}
+          <Button onClick={() => setRelationshipMode(false)}>
+            Cancel relationship
+          </Button>
         </div>
       ) : null}
 
@@ -496,7 +517,13 @@ function EditorSession({ map }: { map: MapDetail }) {
             sheet={sheet}
             theme={theme}
             onZoomChange={setZoom}
-            onTopicTap={move ? id=>setMove({...move,targetId:id}) : multi ? id=>store.getState().toggleSelected(id) : undefined}
+            onTopicTap={
+              move
+                ? (id) => setMove({ ...move, targetId: id })
+                : multi
+                  ? (id) => store.getState().toggleSelected(id)
+                  : undefined
+            }
             relationshipMode={relationshipMode}
             onRelationshipPick={handleRelationshipPick}
             onRelationshipClick={(id) =>
@@ -541,7 +568,7 @@ function EditorSession({ map }: { map: MapDetail }) {
                 onFocus={(id) => {
                   store.getState().selectOnly(id);
                   canvasRef.current?.centerOn(id);
-                  if(compact)setPanel(null);
+                  if (compact) setPanel(null);
                 }}
                 onToggle={(id) => toggleCollapsed(store, id)}
                 onClose={() => setPanel(null)}
@@ -551,12 +578,135 @@ function EditorSession({ map }: { map: MapDetail }) {
         ) : null}
       </div>
 
-      {move&&<TopicMoveControls key={move.sourceId} store={store} sourceId={move.sourceId} targetId={move.targetId} onCancel={()=>setMove(null)} onDone={()=>setMove(null)}/>}
-      {multi&&<div className="flex shrink-0 flex-wrap justify-center gap-2 bg-white p-2 text-chrome-text"><span>{selectedIds.length} selected</span><Button onClick={()=>setMulti(null)}>Done selecting</Button><Button onClick={()=>{store.getState().select(multi);setMulti(null);}}>Cancel selection</Button><Button onClick={createSummary}>Summary</Button></div>}
-      {compact && !move && !multi && !editingId && <MobileEditorToolbar selectedIds={selectedIds} isRoot={selectedIds[0]===sheet.root.id} onAddChild={()=>{const id=selectedIds[0]&&addChild(store,selectedIds[0]);if(id)store.getState().beginEdit(id);}} onAddSibling={()=>{const id=selectedIds[0]&&addSibling(store,selectedIds[0]);if(id)store.getState().beginEdit(id);}} onEdit={()=>{if(selectedIds[0])store.getState().beginEdit(selectedIds[0]);}} onMore={()=>setTopicMore(true)}/>}
-      <Modal open={topicMore} title="Topic actions" onClose={()=>setTopicMore(false)}><div className="grid grid-cols-2 gap-2"><Button onClick={()=>{setMulti([...selectedIds]);setTopicMore(false);}}>Select multiple</Button><Button disabled={selectedIds.length!==1||selectedIds[0]===sheet.root.id} onClick={()=>{setMove({sourceId:selectedIds[0]!,targetId:null});setTopicMore(false);}}>Move</Button>{(["up","down"] as const).map(direction=>{const id=selectedIds[0],parent=id?findParent(sheet.root,id):null,index=parent?.children.findIndex(t=>t.id===id)??-1;const sibling=parent?.children[index+(direction==="up"?-1:1)];return <Button key={direction} disabled={selectedIds.length!==1||!sibling} onClick={()=>{if(id&&sibling)dropTopic(store,id,sibling.id,direction==="up"?"before":"after");setTopicMore(false);}}>Move {direction}</Button>;})}<Button disabled={selectedIds.includes(sheet.root.id)} onClick={()=>{deleteSelection(store);setTopicMore(false);}}>Delete</Button><Button onClick={()=>{if(selectedIds[0])toggleCollapsed(store,selectedIds[0]);setTopicMore(false);}}>Collapse / Expand</Button>{(["note","style","markers"] as const).map(p=><Button key={p} onClick={()=>{setPanel(p);setTopicMore(false);}}>{p}</Button>)}</div></Modal>
+      {move && (
+        <TopicMoveControls
+          key={move.sourceId}
+          store={store}
+          sourceId={move.sourceId}
+          targetId={move.targetId}
+          onCancel={() => setMove(null)}
+          onDone={() => setMove(null)}
+        />
+      )}
+      {multi && (
+        <div className="flex shrink-0 flex-wrap justify-center gap-2 bg-white p-2 text-chrome-text">
+          <span>{selectedIds.length} selected</span>
+          <Button onClick={() => setMulti(null)}>Done selecting</Button>
+          <Button
+            onClick={() => {
+              store.getState().select(multi);
+              setMulti(null);
+            }}
+          >
+            Cancel selection
+          </Button>
+          <Button onClick={createSummary}>Summary</Button>
+        </div>
+      )}
+      {(compact || coarsePointer) && !move && !multi && !editingId && (
+        <MobileEditorToolbar
+          selectedIds={selectedIds}
+          isRoot={selectedIds[0] === sheet.root.id}
+          onAddChild={() => {
+            const id = selectedIds[0] && addChild(store, selectedIds[0]);
+            if (id) store.getState().beginEdit(id);
+          }}
+          onAddSibling={() => {
+            const id = selectedIds[0] && addSibling(store, selectedIds[0]);
+            if (id) store.getState().beginEdit(id);
+          }}
+          onEdit={() => {
+            if (selectedIds[0]) store.getState().beginEdit(selectedIds[0]);
+          }}
+          onMore={() => setTopicMore(true)}
+        />
+      )}
+      <Modal
+        open={topicMore}
+        title="Topic actions"
+        onClose={() => setTopicMore(false)}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            onClick={() => {
+              setRelationshipMode(false);
+              setMove(null);
+              setMulti([...selectedIds]);
+              setTopicMore(false);
+            }}
+          >
+            Select multiple
+          </Button>
+          <Button
+            disabled={
+              selectedIds.length !== 1 || selectedIds[0] === sheet.root.id
+            }
+            onClick={() => {
+              setRelationshipMode(false);
+              setMulti(null);
+              setMove({ sourceId: selectedIds[0]!, targetId: null });
+              setTopicMore(false);
+            }}
+          >
+            Move
+          </Button>
+          {(["up", "down"] as const).map((direction) => {
+            const id = selectedIds[0],
+              parent = id ? findParent(sheet.root, id) : null,
+              index = parent?.children.findIndex((t) => t.id === id) ?? -1;
+            const sibling =
+              parent?.children[index + (direction === "up" ? -1 : 1)];
+            return (
+              <Button
+                key={direction}
+                disabled={selectedIds.length !== 1 || !sibling}
+                onClick={() => {
+                  if (id && sibling)
+                    dropTopic(
+                      store,
+                      id,
+                      sibling.id,
+                      direction === "up" ? "before" : "after",
+                    );
+                  setTopicMore(false);
+                }}
+              >
+                Move {direction}
+              </Button>
+            );
+          })}
+          <Button
+            disabled={selectedIds.includes(sheet.root.id)}
+            onClick={() => {
+              deleteSelection(store);
+              setTopicMore(false);
+            }}
+          >
+            Delete
+          </Button>
+          <Button
+            onClick={() => {
+              if (selectedIds[0]) toggleCollapsed(store, selectedIds[0]);
+              setTopicMore(false);
+            }}
+          >
+            Collapse / Expand
+          </Button>
+          {(["note", "style", "markers"] as const).map((p) => (
+            <Button
+              key={p}
+              onClick={() => {
+                setPanel(p);
+                setTopicMore(false);
+              }}
+            >
+              {p}
+            </Button>
+          ))}
+        </div>
+      </Modal>
       <BottomBar
-        editing={editingId!==null}
+        editing={editingId !== null}
         sheets={doc.sheets.map((item) => ({
           id: item.id,
           title: item.title,
@@ -564,9 +714,11 @@ function EditorSession({ map }: { map: MapDetail }) {
         activeSheetId={activeSheetId}
         zoom={zoom}
         outlinerOpen={panel === "outliner"}
-        onSelectSheet={(id) => {if(!store.getState().editingId)store.getState().setActiveSheet(id);}}
+        onSelectSheet={(id) => {
+          if (!store.getState().editingId) store.getState().setActiveSheet(id);
+        }}
         onAddSheet={() => {
-          if(store.getState().editingId)return;
+          if (store.getState().editingId) return;
           addSheet(store);
           setPanel(null);
         }}

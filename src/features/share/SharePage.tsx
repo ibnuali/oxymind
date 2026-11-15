@@ -11,15 +11,9 @@ import { createEditorStore } from "../editor/store";
 import { BottomBar } from "../editor/bottom/BottomBar";
 import type { MindMapHandle } from "../editor/canvas/MindMapCanvas";
 
-function SharedViewer({
-  map,
-  token,
-}: {
-  map: SharedMap;
-  token: string;
-}) {
-  const canvas=useRef<MindMapHandle>(null);
-  const [zoom,setZoom]=useState(.75);
+function SharedViewer({ map, token }: { map: SharedMap; token: string }) {
+  const canvas = useRef<MindMapHandle>(null);
+  const [zoom, setZoom] = useState(0.75);
   const [store] = useState(() => createEditorStore(map.doc));
   const [activeSheetId, setActiveSheetId] = useState(
     () => map.doc.sheets[0]?.id ?? "",
@@ -27,14 +21,11 @@ function SharedViewer({
   const sheet =
     map.doc.sheets.find((candidate) => candidate.id === activeSheetId) ??
     map.doc.sheets[0]!;
-  const theme = useMemo(
-    () => getTheme(map.doc.themeId),
-    [map.doc.themeId],
-  );
+  const theme = useMemo(() => getTheme(map.doc.themeId), [map.doc.themeId]);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
-      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-chrome-border bg-white px-4 text-chrome-text">
+      <header className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-chrome-border bg-white px-4 text-chrome-text">
         <div className="flex min-w-0 items-center gap-2">
           <BrandMark className="size-5 shrink-0 text-brand" />
           <span className="truncate text-[13px] font-semibold">
@@ -60,7 +51,8 @@ function SharedViewer({
       <div className="relative min-h-0 flex-1">
         <EditorStoreProvider store={store}>
           <MindMapCanvas
-            ref={canvas} onZoomChange={setZoom}
+            ref={canvas}
+            onZoomChange={setZoom}
             sheet={sheet}
             theme={theme}
             readOnly
@@ -69,8 +61,18 @@ function SharedViewer({
         </EditorStoreProvider>
       </div>
 
-      <BottomBar readOnly sheets={map.doc.sheets} activeSheetId={sheet.id} zoom={zoom} outlinerOpen={false} onSelectSheet={setActiveSheetId} onAddSheet={()=>{}} onToggleOutliner={()=>{}} onZoomChange={z=>canvas.current?.setZoom(z)} onFit={()=>canvas.current?.fit()}/>
-
+      <BottomBar
+        readOnly
+        sheets={map.doc.sheets}
+        activeSheetId={sheet.id}
+        zoom={zoom}
+        outlinerOpen={false}
+        onSelectSheet={setActiveSheetId}
+        onAddSheet={() => {}}
+        onToggleOutliner={() => {}}
+        onZoomChange={(z) => canvas.current?.setZoom(z)}
+        onFit={() => canvas.current?.fit()}
+      />
     </div>
   );
 }
@@ -99,7 +101,9 @@ export default function SharePage() {
           <BrandMark className="size-7" />
         </span>
         <h1 className="text-lg font-semibold text-dash-text">
-          {unavailable ? "This link is no longer available" : "Could not open this map"}
+          {unavailable
+            ? "This link is no longer available"
+            : "Could not open this map"}
         </h1>
         <p className="max-w-sm text-[13px] text-dash-muted">
           {unavailable

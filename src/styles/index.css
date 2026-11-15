@@ -94,7 +94,7 @@
 /* Phase 11: viewport height with fallback and safe-area-aware app chrome. */
 .h-screen { height: 100vh; height: 100dvh; }
 .min-h-screen { min-height: 100vh; min-height: 100dvh; }
-body { min-width: 320px; }
+body { min-width: 0; }
 .overlay-panel { max-height: 100%; padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
 header { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
@@ -106,4 +106,15 @@ header { padding-top: env(safe-area-inset-top); }
 }
 @media (prefers-reduced-motion: reduce) {
  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 767px), (any-pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+}
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* Limit visual indentation without changing semantic tree depth. */
+.history-preview li li li li li li li { margin-left: 0; }
+.ai-preview ul ul ul ul ul ul ul { margin-left: 0; }
+@media (max-width: 767px), (any-pointer: coarse) {
+  .touch-grid { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
 }

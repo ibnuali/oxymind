@@ -15,12 +15,7 @@ import { computeLayout, type LayoutNode } from "@shared/layout";
 import type { Theme } from "@shared/themes";
 import { cn } from "@/lib/utils";
 import { useEditorStore, useEditorStoreApi } from "../EditorStoreProvider";
-import {
-  addChild,
-  addSibling,
-  dropTopic,
-  toggleCollapsed,
-} from "../actions";
+import { addChild, addSibling, dropTopic, toggleCollapsed } from "../actions";
 import { attachEditorKeymap } from "../keymap";
 import { DropIndicator } from "./DropIndicator";
 import { EdgeLayer } from "./EdgeLayer";
@@ -59,7 +54,7 @@ interface MindMapCanvasProps {
   onRelationshipPick?: (fromId: string, toId: string) => void;
   onRelationshipClick?: (id: string) => void;
   onSummaryClick?: (id: string) => void;
-  onTopicTap?: (id:string)=>void;
+  onTopicTap?: (id: string) => void;
   onBoundaryClick?: (id: string) => void;
 }
 
@@ -101,8 +96,9 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     },
     ref,
   ) {
-    const {compact}=useResponsiveLayout();
-    const topicTapRef=useRef(onTopicTap);topicTapRef.current=onTopicTap;
+    const { compact, coarsePointer } = useResponsiveLayout();
+    const topicTapRef = useRef(onTopicTap);
+    topicTapRef.current = onTopicTap;
     const store = useEditorStoreApi();
     const selectedIds = useEditorStore((state) => state.selectedIds);
     const editingId = useEditorStore((state) => state.editingId);
@@ -168,24 +164,57 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       }
     }, [relationshipMode]);
 
-    const pickTopic = (id:string) => {
-      if(readOnlyRef.current || editingIdRef.current) return;
-      if(topicTapRef.current){topicTapRef.current(id);return;}
-      if(relationshipModeRef.current){
-        if(!relationshipSourceRef.current){relationshipSourceRef.current=id;setRelationshipSourceId(id);store.getState().selectOnly(id);}
-        else if(relationshipSourceRef.current!==id){relationshipPickRef.current?.(relationshipSourceRef.current,id);relationshipSourceRef.current=null;setRelationshipSourceId(null);}
+    const pickTopic = (id: string) => {
+      if (readOnlyRef.current || editingIdRef.current) return;
+      if (topicTapRef.current) {
+        topicTapRef.current(id);
+        return;
+      }
+      if (relationshipModeRef.current) {
+        if (!relationshipSourceRef.current) {
+          relationshipSourceRef.current = id;
+          setRelationshipSourceId(id);
+          store.getState().selectOnly(id);
+        } else if (relationshipSourceRef.current !== id) {
+          relationshipPickRef.current?.(relationshipSourceRef.current, id);
+          relationshipSourceRef.current = null;
+          setRelationshipSourceId(null);
+        }
         return;
       }
       store.getState().selectOnly(id);
     };
-    const pickRef=useRef(pickTopic);pickRef.current=pickTopic;
-    const [touch]=useState(()=>createTouchGestureController({getViewport:()=>viewportRef.current,onViewport:next=>{viewportRef.current=next;setViewport(next);},onTap:point=>{
-      const v=viewportRef.current;
-      const x=(point.x-v.x)/v.zoom,y=(point.y-v.y)/v.zoom;
-      const node=[...layoutRef.current.order].reverse().find(n=>x>=n.x&&x<=n.x+n.w&&y>=n.y&&y<=n.y+n.h);
-      if(node)pickRef.current(node.id);else if(!readOnlyRef.current&&!editingIdRef.current&&!relationshipModeRef.current&&!topicTapRef.current)store.getState().select([]);
-    }}));
-    const touchPointers=useRef(new Set<number>());
+    const pickRef = useRef(pickTopic);
+    pickRef.current = pickTopic;
+    const [touch] = useState(() =>
+      createTouchGestureController({
+        getViewport: () => viewportRef.current,
+        onViewport: (next) => {
+          viewportRef.current = next;
+          setViewport(next);
+        },
+        onTap: (point) => {
+          const v = viewportRef.current;
+          const x = (point.x - v.x) / v.zoom,
+            y = (point.y - v.y) / v.zoom;
+          const node = [...layoutRef.current.order]
+            .reverse()
+            .find(
+              (n) => x >= n.x && x <= n.x + n.w && y >= n.y && y <= n.y + n.h,
+            );
+          if (node) pickRef.current(node.id);
+          else if (
+            !readOnlyRef.current &&
+            !editingIdRef.current &&
+            !relationshipModeRef.current &&
+            !topicTapRef.current
+          )
+            store.getState().select([]);
+        },
+      }),
+    );
+    const touchClick = useRef(false);
+    const touchPointers = useRef(new Set<number>());
     const hasFitted = useRef(false);
     const panRef = useRef<{
       pointerId: number;
@@ -281,13 +310,20 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
 
     useEffect(() => {
       return () => {
-        dragCleanupRef.current?.();touch.reset();touchPointers.current.clear();
+        dragCleanupRef.current?.();
+        touch.reset();
+        touchPointers.current.clear();
       };
     }, []);
 
     useEffect(() => {
       hasFitted.current = false;
-      touch.reset(); touchPointers.current.clear(); panRef.current=null;dragCleanupRef.current?.();setDraggingId(null);setDropTarget(null);
+      touch.reset();
+      touchPointers.current.clear();
+      panRef.current = null;
+      dragCleanupRef.current?.();
+      setDraggingId(null);
+      setDropTarget(null);
     }, [sheet.id]);
 
     useEffect(() => {
@@ -340,17 +376,36 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       return () => element.removeEventListener("wheel", handleWheel);
     }, []);
 
-    const sample=(event:ReactPointerEvent<HTMLDivElement>)=>{const rect=event.currentTarget.getBoundingClientRect();return {pointerId:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top};};
-    const handleTouchDown=(event:ReactPointerEvent<HTMLDivElement>)=>{
-      if(event.pointerType!=='touch')return;
-      if((event.target as HTMLElement).closest('[data-inline-editor]'))return;
-      event.preventDefault();dragCleanupRef.current?.();setDraggingId(null);setDropTarget(null);panRef.current=null;
-      touchPointers.current.add(event.pointerId);event.currentTarget.setPointerCapture?.(event.pointerId);touch.pointerDown(sample(event));
+    const sample = (event: ReactPointerEvent<HTMLDivElement>) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      return {
+        pointerId: event.pointerId,
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      };
+    };
+    const handleTouchDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
+      touchClick.current = event.pointerType === "touch";
+      if (event.pointerType !== "touch") return;
+      if ((event.target as HTMLElement).closest("[data-inline-editor]")) return;
+      event.preventDefault();
+      dragCleanupRef.current?.();
+      setDraggingId(null);
+      setDropTarget(null);
+      panRef.current = null;
+      touchPointers.current.add(event.pointerId);
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      touch.pointerDown(sample(event));
     };
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.pointerType === "touch") return;
       if (event.button !== 0 && event.button !== 1) return;
-      if (!readOnly && (event.target as HTMLElement).closest("[data-topic-node]")) return;
+      if (
+        !readOnly &&
+        (event.target as HTMLElement).closest("[data-topic-node]")
+      )
+        return;
 
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -366,9 +421,12 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     };
 
     const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if(event.pointerType=== "touch"){touch.pointerMove(sample(event));return;}
+      if (event.pointerType === "touch") {
+        touch.pointerMove(sample(event));
+        return;
+      }
       const pan = panRef.current;
-      if (!pan || pan.pointerId!==event.pointerId) return;
+      if (!pan || pan.pointerId !== event.pointerId) return;
 
       const deltaX = event.clientX - pan.startX;
       const deltaY = event.clientY - pan.startY;
@@ -385,9 +443,13 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
     };
 
     const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if(event.pointerType==='touch'){touch.pointerUp(sample(event));touchPointers.current.delete(event.pointerId);return;}
+      if (event.pointerType === "touch") {
+        touch.pointerUp(sample(event));
+        touchPointers.current.delete(event.pointerId);
+        return;
+      }
       const pan = panRef.current;
-      if (!pan || pan.pointerId!==event.pointerId) return;
+      if (!pan || pan.pointerId !== event.pointerId) return;
 
       if (event.currentTarget.hasPointerCapture(pan.pointerId)) {
         event.currentTarget.releasePointerCapture(pan.pointerId);
@@ -407,7 +469,10 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
         if (event.button !== 0) return;
         if (readOnlyRef.current) return;
         event.stopPropagation();
-        if(topicTapRef.current){pickRef.current(node.id);return;}
+        if (topicTapRef.current) {
+          pickRef.current(node.id);
+          return;
+        }
 
         if (relationshipModeRef.current) {
           event.preventDefault();
@@ -431,10 +496,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
           return;
         }
 
-        if (
-          editingIdRef.current === node.id ||
-          dragCleanupRef.current
-        ) {
+        if (editingIdRef.current === node.id || dragCleanupRef.current) {
           return;
         }
 
@@ -542,9 +604,11 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
           setDropTarget(null);
         };
 
-        const handleCancel = (cancelEvent:PointerEvent) => {
-          if(cancelEvent.pointerId!==pointerId)return;
-          cleanup();setDraggingId(null);setDropTarget(null);
+        const handleCancel = (cancelEvent: PointerEvent) => {
+          if (cancelEvent.pointerId !== pointerId) return;
+          cleanup();
+          setDraggingId(null);
+          setDropTarget(null);
         };
         dragCleanupRef.current = cleanup;
         window.addEventListener("pointermove", handleMove);
@@ -578,10 +642,8 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       const margin = 400;
       const left = -viewport.x / viewport.zoom - margin;
       const top = -viewport.y / viewport.zoom - margin;
-      const right =
-        left + viewportSize.w / viewport.zoom + margin * 2;
-      const bottom =
-        top + viewportSize.h / viewport.zoom + margin * 2;
+      const right = left + viewportSize.w / viewport.zoom + margin * 2;
+      const bottom = top + viewportSize.h / viewport.zoom + margin * 2;
 
       const ids = new Set<string>();
       for (const node of layout.order) {
@@ -597,8 +659,7 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
       return ids;
     }, [layout, viewport, viewportSize]);
 
-    const selectedId =
-      selectedIds.length === 1 ? selectedIds[0] : undefined;
+    const selectedId = selectedIds.length === 1 ? selectedIds[0] : undefined;
 
     const handleAddChild = () => {
       if (!selectedId) return;
@@ -627,12 +688,49 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
           background: theme.canvas,
           cursor: isPanning ? "grabbing" : "grab",
         }}
+        onClickCapture={(event) => {
+          if (
+            touchClick.current &&
+            event.detail > 0 &&
+            event.currentTarget.contains(event.target as Node)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        onDoubleClickCapture={(event) => {
+          if (
+            touchClick.current &&
+            event.currentTarget.contains(event.target as Node)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         onPointerDownCapture={handleTouchDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endPan}
-        onPointerCancel={event=>{touch.pointerCancel(event.pointerId);touchPointers.current.clear();panRef.current=null;setIsPanning(false);dragCleanupRef.current?.();setDraggingId(null);setDropTarget(null);}}
-        onLostPointerCapture={event=>{if(touchPointers.current.has(event.pointerId)){touch.pointerCancel(event.pointerId);touchPointers.current.clear();}panRef.current=null;setIsPanning(false);dragCleanupRef.current?.();setDraggingId(null);setDropTarget(null);}}
+        onPointerCancel={(event) => {
+          touch.pointerCancel(event.pointerId);
+          touchPointers.current.clear();
+          panRef.current = null;
+          setIsPanning(false);
+          dragCleanupRef.current?.();
+          setDraggingId(null);
+          setDropTarget(null);
+        }}
+        onLostPointerCapture={(event) => {
+          if (touchPointers.current.has(event.pointerId)) {
+            touch.pointerCancel(event.pointerId);
+            touchPointers.current.clear();
+          }
+          panRef.current = null;
+          setIsPanning(false);
+          dragCleanupRef.current?.();
+          setDraggingId(null);
+          setDropTarget(null);
+        }}
       >
         <div
           className="absolute top-0 left-0 origin-top-left"
@@ -659,22 +757,16 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             imageBasePath={imageBasePath}
             visibleIds={visibleIds}
             onMeasure={registerSize}
-            onNodePointerDown={
-              readOnly ? undefined : handleNodePointerDown
-            }
-            onNodeDoubleClick={
-              readOnly ? undefined : handleNodeDoubleClick
-            }
-            onToggleCollapse={
-              readOnly ? undefined : handleToggleCollapse
-            }
+            onNodePointerDown={readOnly ? undefined : handleNodePointerDown}
+            onNodeDoubleClick={readOnly ? undefined : handleNodeDoubleClick}
+            onToggleCollapse={readOnly ? undefined : handleToggleCollapse}
           />
           <DropIndicator
             layout={layout}
             theme={theme}
             target={draggingId ? dropTarget : null}
           />
-          {!readOnly && !compact ? (
+          {!readOnly && !compact && !coarsePointer ? (
             <SelectionOverlay
               layout={layout}
               selectedId={selectedId}
@@ -684,8 +776,13 @@ export const MindMapCanvas = forwardRef<MindMapHandle, MindMapCanvasProps>(
             />
           ) : null}
           {!readOnly && editorNode && editingId ? (
-            <TopicEditingSession key={`${sheet.id}:${editingId}`} store={store} sheetId={sheet.id} node={editorNode} theme={theme}/>
-
+            <TopicEditingSession
+              key={`${sheet.id}:${editingId}`}
+              store={store}
+              sheetId={sheet.id}
+              node={editorNode}
+              theme={theme}
+            />
           ) : null}
         </div>
       </div>

@@ -21,7 +21,7 @@ export function BulkActionBar({
   onClear: () => void;
 }) {
   const { compact } = useResponsiveLayout();
-  const [open,setOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const [folderId, setFolderId] = useState(""),
     [tagId, setTagId] = useState("");
   const validFolder = folders.some((f) => f.id === folderId) ? folderId : "";
@@ -142,5 +142,22 @@ export function BulkActionBar({
       </div>
     </section>
   );
-  return compact ? <div className="my-3 flex flex-wrap items-center gap-2"><span>{count} selected</span><Button disabled={pending} onClick={onClear}>Clear selection</Button><Button onClick={()=>setOpen(true)}>Actions</Button><Modal open={open} title="Selected map actions" onClose={()=>setOpen(false)}>{actions}</Modal></div> : actions;
+  return compact ? (
+    <div className="my-3 flex flex-wrap items-center gap-2">
+      <span>{count} selected</span>
+      <Button disabled={pending} onClick={onClear}>
+        Clear selection
+      </Button>
+      <Button onClick={() => setOpen(true)}>Actions</Button>
+      <Modal
+        open={open}
+        title="Selected map actions"
+        onClose={() => setOpen(false)}
+      >
+        {actions}
+      </Modal>
+    </div>
+  ) : (
+    actions
+  );
 }
