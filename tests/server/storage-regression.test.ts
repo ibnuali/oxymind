@@ -110,3 +110,103 @@ it("runs maintenance through the default Worker's scheduled handler", async () =
   await Promise.all(pending);
   expect(sqlite.prepare("SELECT * FROM sessions").all()).toHaveLength(0);
 });
+
+describe("purge and restore ordering", () => {
+  it("preserves assets when restore wins after the maintenance candidate snapshot", async () => {
+    const { env, sqlite, request, map, key, objects } = await imageFixture();
+    sqlite.prepare("UPDATE maps SET trashed_at=? WHERE id=?").run(Date.now() - 31 * 86400000, map.id);
+    const prepare = env.DB.prepare.bind(env.DB);
+    vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+      const statement = prepare(sql);
+      if (sql.includes("ORDER BY trashed_at ASC")) {
+        const all = statement.all.bind(statement);
+        statement.all = (async () => {
+          const snapshot = await all();
+          expect((await request(`maps/${map.id}/restore`, "POST")).status).toBe(204);
+          return snapshot;
+        }) as typeof statement.all;
+      }
+      return statement;
+    });
+    await runMaintenance(env);
+    expect((await request(`maps/${map.id}`)).status).toBe(200);
+    expect((await request(`files/${key}`)).status).toBe(200);
+    expect(objects.has(key)).toBe(true);
+    expect(sqlite.prepare("SELECT * FROM attachments WHERE map_id=?").all(map.id)).toHaveLength(1);
+  });
+
+  it.each(["maintenance", "explicit"])("%s prevents restore once storage cleanup starts and cascades dependents", async (mode) => {
+    const { env, sqlite, request, map, key, objects } = await imageFixture();
+    sqlite.prepare("UPDATE maps SET trashed_at=? WHERE id=?").run(Date.now() - 31 * 86400000, map.id);
+    const list = env.BUCKET.list.bind(env.BUCKET);
+    let attempted = false;
+    vi.spyOn(env.BUCKET, "list").mockImplementation(async (options) => {
+      if (!attempted && options?.prefix === `maps/${map.id}/`) {
+        attempted = true;
+        expect((await request(`maps/${map.id}/restore`, "POST")).status).toBe(404);
+      }
+      return list(options);
+    });
+    if (mode === "maintenance") await runMaintenance(env);
+    else expect((await request(`maps/${map.id}?purge=1`, "DELETE")).status).toBe(204);
+    expect(attempted).toBe(true);
+    expect(objects.has(key)).toBe(false);
+    expect(sqlite.prepare("SELECT * FROM maps WHERE id=?").all(map.id)).toHaveLength(0);
+    expect(sqlite.prepare("SELECT * FROM attachments WHERE map_id=?").all(map.id)).toHaveLength(0);
+    expect(sqlite.prepare("SELECT * FROM map_versions WHERE map_id=?").all(map.id)).toHaveLength(0);
+  });
+});
+
+it.each(["maintenance", "explicit"])("%s storage failures leave only orphans that a later sweep removes", async (mode) => {
+  const { env, sqlite, request, map, key, objects } = await imageFixture();
+  const thumbnail = `thumbs/${map.id}.png`;
+  await env.BUCKET.put(thumbnail, new Uint8Array([1]));
+  sqlite.prepare("UPDATE maps SET trashed_at=?,thumbnail_key=? WHERE id=?").run(Date.now() - 31 * 86400000, thumbnail, map.id);
+  const fail = vi.spyOn(env.BUCKET, "delete").mockRejectedValue(new Error("R2 unavailable"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  if (mode === "maintenance") await runMaintenance(env);
+  else expect((await request(`maps/${map.id}?purge=1`, "DELETE")).status).toBe(204);
+  expect((await request(`maps/${map.id}/restore`, "POST")).status).toBe(404);
+  expect(sqlite.prepare("SELECT * FROM attachments WHERE map_id=?").all(map.id)).toHaveLength(0);
+  expect(objects.has(key)).toBe(true);
+  expect(objects.has(thumbnail)).toBe(true);
+  fail.mockRestore();
+  for (const object of objects.values()) object.uploaded = new Date(Date.now() - 2 * 86400000);
+  await runMaintenance(env);
+  expect(objects.has(key)).toBe(false);
+  expect(objects.has(thumbnail)).toBe(false);
+});
+
+it.each(["maintenance", "explicit"])("%s database failure preserves the trashed map and assets", async (mode) => {
+  const { env, sqlite, request, map, key, objects } = await imageFixture();
+  sqlite.prepare("UPDATE maps SET trashed_at=? WHERE id=?").run(Date.now() - 31 * 86400000, map.id);
+  sqlite.exec("CREATE TRIGGER reject_purge BEFORE DELETE ON maps BEGIN SELECT RAISE(ABORT, 'DB unavailable'); END");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  if (mode === "maintenance") await expect(runMaintenance(env)).rejects.toThrow("DB unavailable");
+  else expect((await request(`maps/${map.id}?purge=1`, "DELETE")).status).toBe(500);
+  expect(objects.has(key)).toBe(true);
+  expect((await request(`maps/${map.id}/restore`, "POST")).status).toBe(204);
+  expect((await request(`files/${key}`)).status).toBe(200);
+});
+
+it("explicit purge leaves a map intact when restore wins immediately before its conditional delete", async () => {
+  const { env, sqlite, request, map, key } = await imageFixture();
+  await request(`maps/${map.id}`, "DELETE");
+  const prepare = env.DB.prepare.bind(env.DB);
+  let restored: number | undefined;
+  vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+    const statement = prepare(sql);
+    if (sql.startsWith("DELETE FROM maps")) {
+      const run = statement.run.bind(statement);
+      statement.run = async () => {
+        restored = (await request(`maps/${map.id}/restore`, "POST")).status;
+        return run();
+      };
+    }
+    return statement;
+  });
+  expect((await request(`maps/${map.id}?purge=1`, "DELETE")).status).toBe(404);
+  expect(restored).toBe(204);
+  expect((await request(`files/${key}`)).status).toBe(200);
+  expect(sqlite.prepare("SELECT * FROM attachments WHERE map_id=?").all(map.id)).toHaveLength(1);
+});

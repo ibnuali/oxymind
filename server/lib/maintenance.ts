@@ -29,19 +29,21 @@ export async function runMaintenance(env: AppEnv): Promise<void> {
   );
 
   for (const map of trashed) {
-    try {
-      await deleteMapObjects(env.BUCKET, map.id);
-    } catch (error) {
-      console.error("Could not delete R2 objects for map", map.id, error);
-    }
-
-    await run(env.DB, "DELETE FROM attachments WHERE map_id = ?", map.id);
-    await run(
+    // The conditional delete is the lifecycle decision, serialized with restore
+    // by D1. Cascades remove dependents atomically; only the winner may touch R2.
+    const deleted = await run(
       env.DB,
       "DELETE FROM maps WHERE id = ? AND trashed_at < ?",
       map.id,
       cutoff,
     );
+    if ((deleted.meta.changes ?? 0) === 0) continue;
+
+    try {
+      await deleteMapObjects(env.BUCKET, map.id);
+    } catch (error) {
+      console.error("Could not delete R2 objects for map", map.id, error);
+    }
   }
 
   // R2 writes precede DB writes. Give uploads a day to finish, then recheck

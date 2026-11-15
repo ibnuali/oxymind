@@ -505,25 +505,6 @@ maps.delete("/:id", async (context) => {
   const purge = context.req.query("purge") === "1";
   const now = Date.now();
 
-  if (purge) {
-    const existing = await first<{ id: string }>(
-      context.env.DB,
-      "SELECT id FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL",
-      id,
-      user.id,
-    );
-
-    if (!existing) {
-      throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
-    }
-
-    try {
-      await deleteMapObjects(context.env.BUCKET, id);
-    } catch (error) {
-      console.error("Could not delete map objects", id, error);
-    }
-  }
-
   const result = purge
     ? await context.env.DB.prepare(
         "DELETE FROM maps WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL",
@@ -539,6 +520,17 @@ maps.delete("/:id", async (context) => {
 
   if ((result.meta.changes ?? 0) === 0) {
     throw new ApiError(404, "MAP_NOT_FOUND", "Map not found");
+  }
+
+  // Delete the row (and FK dependents) before R2. Restore either wins the SQL
+  // race and prevents purge, or finds no row; it cannot revive a partial purge.
+  if (purge) {
+    try {
+      await deleteMapObjects(context.env.BUCKET, id);
+    } catch (error) {
+      // Maintenance's orphan sweep retries storage cleanup after failures.
+      console.error("Could not delete map objects", id, error);
+    }
   }
 
   return context.body(null, 204);
