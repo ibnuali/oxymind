@@ -8,6 +8,8 @@ import LoginPage from "@/features/auth/LoginPage";
 import RegisterPage from "@/features/auth/RegisterPage";
 import SharePage from "@/features/share/SharePage";
 
+const AiPage = lazy(() => import("@/features/ai/AiPage"));
+
 const WorkspacePage = lazy(
   () => import("@/features/workspace/WorkspacePage"),
 );
@@ -37,7 +39,7 @@ export function App() {
             path="/ai"
             element={
               <Protected>
-                <WorkspacePage />
+                <AiPage />
               </Protected>
             }
           />

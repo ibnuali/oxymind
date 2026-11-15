@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { AppEnv } from "../../server/env";
 import app from "../../server";
 import { sha256Base64Url } from "../../server/lib/crypto";
-export async function worker(organization = true) {
+export async function worker(organization = true, ai = true) {
   const mf = new Miniflare({
     modules: true,
     script: 'export default {fetch(){return new Response("local")}}',
@@ -21,6 +21,7 @@ export async function worker(organization = true) {
     "0001_init.sql",
     "0002_map_versions.sql",
     ...(organization ? ["0003_workspace_organization.sql"] : []),
+    ...(ai ? ["0004_ai_usage.sql"] : []),
   ]) {
     const migration = await readFile(
       new URL(`../../migrations/${file}`, import.meta.url),

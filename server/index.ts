@@ -1,3 +1,4 @@
+import aiRoutes from "./routes/ai";
 import folders from "./routes/folders";
 import tags from "./routes/tags";
 import versionRoutes from "./routes/versions";
@@ -57,6 +58,7 @@ app.get("/api/health", (context) =>
   context.json({ ok: true, service: "oxymind" }),
 );
 
+app.route("/api/ai", aiRoutes);
 app.route("/api/folders", folders);
 app.route("/api/tags", tags);
 app.route("/api/auth", authRoutes);

@@ -13,7 +13,7 @@ single URL to share.
 
 ## Status
 
-Phases 7–9 implemented locally: import/validation, draft recovery/history, and workspace organization. Browser mobile/keyboard checks and production migration/audit remain release prerequisites.
+Phases 7–10 implemented locally: import/validation, draft recovery/history, workspace organization, and opt-in AI proposals (off by default). Browser mobile/keyboard checks and production migration/audit remain release prerequisites.
 
 - [x] Canvas layout/renderer, selection, inline editing, undo/redo, drag-and-drop
 - [x] Accounts, sessions, map CRUD, templates, workspace, autosave, version conflicts
@@ -30,7 +30,7 @@ the workspace to edit it; changes autosave after 800 ms. Server saves survive re
 
 ## Phases 7–10
 
-Phases 7–9 are implemented on this branch and verified with local harnesses. Phase 10 remains planned. Browser and live/production checks are separate pending gates.
+Phases 7–10 are implemented on this branch and verified with local harnesses. AI is off by default; live AI release is pending. Browser and live/production checks are separate pending gates.
 
 - **Phase 7:** JSON/Markdown import and shared document validation (implemented).
 - **Phase 8:** Local draft recovery and server version checkpoints (implemented).
@@ -39,6 +39,21 @@ Phases 7–9 are implemented on this branch and verified with local harnesses. P
 
 See the [phase 7–10 design and linked implementation plans](docs/superpowers/specs/2026-11-15-phases-7-10-design.md)
 for dependencies, API/data changes, test cases, and release criteria.
+
+## AI proposals (off by default)
+
+Open **Oxymind AI** in the workspace to enter a prompt, Generate, review the plain-text preview, then choose **Create map → Confirm create**. Creation uses the import pipeline with new identities. In the editor choose **AI**, select one topic, review the text context, Generate, then **Apply** to append children. Existing children and unrelated branches remain. One Undo restores the document before Apply; normal autosave, local draft recovery and server checkpoints still apply. Preview and inference never write a map. Switching map/sheet or changing the selected subtree discards the proposal; generate again for the new target.
+
+Only the prompt is sent for generation. Expansion sends only the prompt and selected subtree text/children, not IDs, notes, links, images or other workspace data. Context is untrusted input, never system instructions. There are no model tools or automatic application of output. Do not include information you do not want to send to Workers AI.
+
+- Prompt: 1–4,000 characters; expand context: 20,000 compact UTF-8 bytes. AI output: at most 100 new topics, 8 levels, text 1–500 characters, title 1–200. Final documents retain all phase7 limits and schemaVersion 1.
+- 20 attempts per user and 200 globally per UTC day; one active request per user, 60-second lease. Reservation is atomic in D1. Failure, timeout and cancellation can consume an attempt; quota limits requests, not monetary cost.
+- 30-second deadline, no automatic inference retries or fallback providers. Cancel stops waiting and ignores late output; it cannot guarantee upstream cancellation or prevent provider billing. Disabled/missing provider, errors and quota exhaustion leave the editor usable. No prompt/context/raw-output logging is added.
+- Forward migration `0004_ai_usage.sql` adds daily counters and leases; cron clears counters older than 30 UTC days and expired leases. Back up and verify production data migrations before deployment; application rollback keeps additive tables.
+
+`AI_ENABLED=false` is the default. Infrastructure only attaches `Cloudflare.Workers.AI()` when **all** of `ALCHEMY_STAGE=ai_evaluation`, `AI_ENABLED=true`, and `AI_MODEL=@cf/meta/llama-3.3-70b-instruct-fp8-fast` are explicitly set. Ordinary local and production stages remain off. Setting `AI_ENABLED=false` and applying configuration disables inference; no deployment was performed here. This allowlisted model is a capability candidate checked against the installed SDK and official docs, **not a production model approval**. The current infrastructure deliberately requires a later reviewed change to enable production.
+
+Run `bun run smoke:ai` without account credentials: it uses a fake provider, real disposable Miniflare D1/R2, mounted React handlers, and the actual import/editor persistence paths. Browser/mobile/keyboard visual testing is separate. **PENDING LIVE RELEASE:** approved model/account/cost configuration, ten Indonesian and ten English quality prompts with date/model/latency/valid-output rate/relevance review, real timeout/quota/privacy and recovery checks. No live inference, paid service activation, browser smoke or production readiness is claimed. See the [Phase10 report](docs/superpowers/reports/2026-11-15-phase-10-implementation.md).
 
 ## Importing maps
 
