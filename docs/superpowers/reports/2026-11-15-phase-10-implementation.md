@@ -53,7 +53,7 @@ Local fake-provider smoke executes generate → no map writes → explicit impor
 - [x] Runnable `smoke:ai`, inherited import/recovery/workspace smokes, full tests/typecheck/build.
 - [ ] Actual browser/mobile/keyboard visual smoke (not run; DOM Escape/handlers are not browser smoke).
 - [ ] PENDING LIVE RELEASE: approved model/account configuration/cost gate, 10 Indonesian + 10 English prompts, quality/relevance/latency/valid-output rate and live failure/privacy/quota/recovery validation.
-- [ ] Parent-managed single independent review (not replaced by author self-review).
+- [x] Parent-managed single independent review completed; see final assessment below.
 
 ## Deferred / operational limitations
 
@@ -83,3 +83,13 @@ Focused implementation commits:
 3. `feat: preview and apply AI mind map suggestions` — Task10.3, runnable smoke, documentation and final formatting/boundary checks (final HEAD supplied in handoff).
 
 Branch kept as-is per instruction. Parent performs one fresh-context independent review; no author self-review was substituted. All implementation code authored in this session; no agents spawned. The plan scratch ledger remains git-ignored for parent handoff until review finishes.
+
+## Parent verification and completed independent review
+
+Reviewed implementation HEAD: `08360e4ca553026e3a6ded8b406076940fcaee45`, against base `6536a2207d702a59d73c27770dcff8ebf9e3027e`. Parent inspected the phase diff, report and quota/routes/application code, then independently reran all gates on that HEAD: test **280/43 files**, typecheck, build, smoke:ai **63**, smoke:import **6**, smoke:recovery **43**, smoke:workspace **32**, all exit 0. The final handoff adds documentation only; implementation remains unchanged.
+
+One fresh-context read-only Codex GPT-6-astra high reviewer inspected the entire phase diff and surrounding integration. Verdict: **ready for local integration with AI off; 0 Critical, 0 Important, 1 nonblocking Minor**. Reviewer independently ran test **280/43 files**, smoke:ai **63/6 files**, typecheck and phase diff check, all passing; it did not rerun build. No second reviewer or author substitute was used.
+
+**Deferred Minor (new UI wording):** `src/features/ai/AiPage.tsx:38` suggests trying creation again when import fails. If the import committed but its response was lost, retry can create a duplicate. Non-idempotent import is inherited, but uncertainty-aware recovery guidance is missing in this new UI. Follow-up: state that creation may have succeeded, direct users to check the workspace before retrying, and add a mounted regression simulating committed import followed by a rejected response, asserting that guidance and no automatic retry. Recorded as nonblocking under the user's instruction to record Minors; no fix or regression pass for this finding is claimed. Inherited phase7 remap-byte preview Minor remains deferred separately.
+
+Local implementation, verification and final review are complete. AI remains disabled by default and in production. Actual browser/mobile/keyboard behavior, real network-disconnect propagation and production operations remain unverified. Approved live model/account configuration and 10 Indonesian + 10 English quality evaluation remain **PENDING LIVE RELEASE**. The existing build chunk advisory is nonfatal. No push, PR, deployment or main merge occurred.
