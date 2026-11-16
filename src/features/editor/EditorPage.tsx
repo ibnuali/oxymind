@@ -423,31 +423,26 @@ function EditorSession({ map }: { map: MapDetail }) {
           }}
         />
       )}
-      <div
-        role="status"
-        className="flex flex-wrap items-center justify-center gap-3 bg-chrome-bg px-2 text-xs text-chrome-muted"
-      >
-        <span>
-          {autosave.status.local === "saved"
-            ? "Local: up to date"
-            : autosave.status.local === "error"
-              ? "Local storage failed — download JSON"
-              : "Local draft pending"}
-        </span>
-        <span>
-          Server: {autosave.state} · version {autosave.status.version}
-        </span>
-        {autosave.state === "error" && <Link to="/login">Sign in again</Link>}
-        {autosave.status.local === "error" && (
-          <button
-            type="button"
-            className="underline"
-            onClick={() => exportJson(doc)}
-          >
-            Download JSON
-          </button>
-        )}
-      </div>
+      {(autosave.state === "error" || autosave.status.local === "error") && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-center gap-3 bg-chrome-bg px-2 text-xs text-chrome-muted"
+        >
+          {autosave.state === "error" && <Link to="/login">Sign in again</Link>}
+          {autosave.status.local === "error" && (
+            <>
+              <span>Local storage failed — download JSON</span>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => exportJson(doc)}
+              >
+                Download JSON
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
